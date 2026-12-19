@@ -8,7 +8,14 @@ from google.genai import errors, types
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from kbsync.store import GeminiStore, StoreError, with_retry  # noqa: E402
+from kbsync.store import (  # noqa: E402
+    DuplicateStoreError,
+    GeminiStore,
+    StoreError,
+    find_store,
+    get_or_create_store,
+    with_retry,
+)
 from kbsync.sync import QuotaError  # noqa: E402
 
 
@@ -207,3 +214,31 @@ def test_upload_times_out_when_operation_never_finishes(tmp_path):
     with pytest.raises(StoreError, match="timed out"):
         store.upload(path, "1", "abc", "u")
     assert 300 <= now["t"] < 310
+
+
+def stores_client(*display_names: str) -> SimpleNamespace:
+    stores = [SimpleNamespace(name=f"fileSearchStores/{i}", display_name=n)
+              for i, n in enumerate(display_names)]
+    created: list[str] = []
+
+    def create(config):
+        created.append(config["display_name"])
+        return SimpleNamespace(name="fileSearchStores/new")
+
+    fake = SimpleNamespace(list=lambda: iter(stores), create=create)
+    return SimpleNamespace(file_search_stores=fake, created=created)
+
+
+def test_find_store_returns_the_single_match():
+    assert find_store(stores_client("other", "kb"), "kb") == "fileSearchStores/1"
+    assert find_store(stores_client("other"), "kb") is None
+
+
+def test_duplicate_store_names_stop_with_an_error(caplog):
+    client = stores_client("kb", "kb")
+    with pytest.raises(DuplicateStoreError):
+        find_store(client, "kb")
+    with pytest.raises(DuplicateStoreError):
+        get_or_create_store(client, "kb")
+    assert client.created == []
+    assert "2 stores are named" in caplog.text

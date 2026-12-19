@@ -28,7 +28,11 @@ FORCE_DELETE = types.DeleteDocumentConfig(force=True)
 
 
 class StoreError(Exception):
-    """An upload operation finished with an error."""
+    """An upload operation finished with an error, or the store is unusable."""
+
+
+class DuplicateStoreError(StoreError):
+    """More than one store has the configured display name."""
 
 
 MAX_SERVER_DELAY_S = 120.0
@@ -89,11 +93,17 @@ def with_retry(
 
 
 def find_store(client: genai.Client, display_name: str) -> str | None:
-    """Return the resource name of the store with this display name, if any."""
-    for store in with_retry(lambda: list(client.file_search_stores.list()), "list stores"):
-        if store.display_name == display_name:
-            return store.name
-    return None
+    """Return the resource name of the store with this display name, if any.
+
+    More than one match is an error: we cannot know which one is the right one.
+    """
+    stores = with_retry(lambda: list(client.file_search_stores.list()), "list stores")
+    names = [store.name for store in stores if store.display_name == display_name]
+    if len(names) > 1:
+        message = f"{len(names)} stores are named {display_name!r}: {', '.join(names)}"
+        log.error(message)
+        raise DuplicateStoreError(message)
+    return names[0] if names else None
 
 
 def get_or_create_store(client: genai.Client, display_name: str) -> str:
