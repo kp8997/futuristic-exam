@@ -242,3 +242,20 @@ def test_duplicate_store_names_stop_with_an_error(caplog):
         get_or_create_store(client, "kb")
     assert client.created == []
     assert "2 stores are named" in caplog.text
+
+
+def test_extra_status_is_retried_only_when_asked():
+    def not_found() -> None:
+        raise errors.ClientError(404, {"error": {"message": "gone", "status": "NOT_FOUND"}})
+
+    with pytest.raises(errors.ClientError):
+        with_retry(not_found, "thing", lambda _: None)
+    calls = {"n": 0}
+
+    def flaky() -> str:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            not_found()
+        return "ok"
+
+    assert with_retry(flaky, "thing", lambda _: None, also=(404,)) == "ok"

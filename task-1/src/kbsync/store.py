@@ -40,13 +40,15 @@ DELAY_PATTERN = re.compile(r"(\d+(?:\.\d+)?)s")
 NETWORK_ERRORS = (ConnectionError, TimeoutError, httpx2.TransportError)
 
 
-def retry_reason(exc: Exception) -> str | None:
-    """Why this error is worth retrying (429, 5xx, network), or None if it is not."""
+def retry_reason(exc: Exception, also: tuple[int, ...] = ()) -> str | None:
+    """Why this error is worth retrying (429, 5xx, network, or a code in `also`), or None."""
     if isinstance(exc, errors.APIError):
         if exc.code == 429:
             return "429 rate limited"
         if exc.code >= 500:
             return f"{exc.code} server error"
+        if exc.code in also:
+            return f"{exc.code} transient error"
         return None
     if isinstance(exc, NETWORK_ERRORS):
         return f"network error ({type(exc).__name__})"
@@ -68,8 +70,9 @@ def with_retry(
     call: Callable[[], T],
     what: str,
     sleep: Callable[[float], None] = time.sleep,
+    also: tuple[int, ...] = (),
 ) -> T:
-    """Run call(); on 429, 5xx or a network error wait and try again, bounded.
+    """Run call(); on 429, 5xx, a network error or a status in `also`, wait and try again.
 
     The wait is the server's retryDelay when it gives one, else 2s, 4s, 8s...
     A 429 that never clears raises QuotaError; other errors are re-raised as is.
@@ -78,7 +81,7 @@ def with_retry(
         try:
             return call()
         except Exception as exc:
-            reason = retry_reason(exc)
+            reason = retry_reason(exc, also)
             if reason is None:
                 raise
             if attempt == MAX_ATTEMPTS:
@@ -152,8 +155,8 @@ class GeminiStore:
         self.sleep = sleep
         self.clock = clock
 
-    def _retry(self, call: Callable[[], T], what: str) -> T:
-        return with_retry(call, what, self.sleep)
+    def _retry(self, call: Callable[[], T], what: str, also: tuple[int, ...] = ()) -> T:
+        return with_retry(call, what, self.sleep, also)
 
     def upload(self, path: Path, article_id: str, content_hash: str, url: str) -> str:
         config = types.UploadToFileSearchStoreConfig(
@@ -176,6 +179,7 @@ class GeminiStore:
                 file_search_store_name=self.store_name, file=path, config=config
             ),
             f"upload {path.name}",
+            also=(404,),  # the final step of a resumable upload sometimes 404s, then works
         )
         deadline = self.clock() + UPLOAD_TIMEOUT_S
         while not operation.done:
