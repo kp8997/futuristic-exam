@@ -18,12 +18,18 @@ class QuotaError(Exception):
     """The API kept answering 429 (rate limit or quota) after all retries."""
 
 
+@dataclass
+class Listing:
+    """What is in the store: the newest document per article, plus older copies."""
+
+    current: dict[str, tuple[str, str]]  # article_id -> (document name, content_hash)
+    stale: list[str]  # names of older duplicate documents
+
+
 class Store(Protocol):
     """What sync needs from a document store (real Gemini store or a fake)."""
 
-    def list_documents(self) -> dict[str, tuple[str, str]]:
-        """article_id -> (document name, content_hash)."""
-        ...
+    def scan(self) -> Listing: ...
 
     def upload(self, path: Path, article_id: str, content_hash: str, url: str) -> str:
         """Upload a file and return the new document name."""
@@ -39,6 +45,7 @@ class Counts:
     skipped: int = 0
     failed: int = 0
     failures: list[str] = field(default_factory=list)  # "article_id: error"
+    duplicates_removed: int = 0
     chunks_estimate: int = 0
     aborted: str | None = None  # why the run stopped early, e.g. "quota exhausted"
 
@@ -85,6 +92,19 @@ def _sync_one(
         counts.updated += 1
 
 
+def _delete_stale(stale: list[str], store: Store, counts: Counts) -> None:
+    """Delete older duplicate documents; the newest copy stays."""
+    for name in stale:
+        try:
+            store.delete(name)
+            counts.duplicates_removed += 1
+            log.info("Deleted older duplicate document %s", name)
+        except Exception as exc:
+            counts.failed += 1
+            counts.failures.append(f"duplicate {name}: {exc}")
+            log.error("Could not delete duplicate %s: %s", name, exc)
+
+
 def sync(
     articles: list[Article],
     store: Store,
@@ -100,7 +120,9 @@ def sync(
     except after MAX_QUOTA_FAILURES quota failures in a row, which stops the run.
     """
     counts = Counts()
-    existing = store.list_documents()
+    listing = store.scan()
+    existing = listing.current
+    _delete_stale(listing.stale, store, counts)
     out_dir.mkdir(parents=True, exist_ok=True)
     quota_streak = 0
     for article in articles:

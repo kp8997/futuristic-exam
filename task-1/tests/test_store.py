@@ -113,7 +113,7 @@ class FakeClient:
         outer = self
 
         class Documents:
-            def list(self, parent: str):
+            def list(self, parent: str, config=None):
                 return iter(docs)
 
             def delete(self, name: str, config=None):
@@ -140,11 +140,26 @@ def make_store(client: FakeClient) -> GeminiStore:
     return GeminiStore(client, "fileSearchStores/s", 400, 40, sleep=lambda _: None)
 
 
-def test_list_documents_maps_metadata_and_keeps_newest_duplicate(caplog):
+def test_scan_keeps_newest_duplicate_and_lists_older_as_stale(caplog):
     client = FakeClient([doc("d/a", "1", "h-old", 1), doc("d/b", "2", "h2", 2), doc("d/c", "1", "h-new", 3)])
-    result = make_store(client).list_documents()
-    assert result == {"1": ("d/c", "h-new"), "2": ("d/b", "h2")}
-    assert "Duplicate" in caplog.text
+    listing = make_store(client).scan()
+    assert listing.current == {"1": ("d/c", "h-new"), "2": ("d/b", "h2")}
+    assert listing.stale == ["d/a"]
+    assert "2 documents" in caplog.text
+
+
+def test_list_documents_asks_for_page_size_20():
+    client = FakeClient([])
+    seen = {}
+    original = client.file_search_stores.documents.list
+
+    def spy(parent, config=None):
+        seen["config"] = config
+        return original(parent)
+
+    client.file_search_stores.documents.list = spy
+    make_store(client).list_documents()
+    assert seen["config"] == {"page_size": 20}
 
 
 def test_upload_sends_metadata_and_chunking_and_waits(tmp_path):

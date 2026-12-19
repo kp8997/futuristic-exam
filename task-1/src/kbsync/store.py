@@ -13,13 +13,14 @@ import httpx2
 from google import genai
 from google.genai import errors, types
 
-from kbsync.sync import QuotaError
+from kbsync.sync import Listing, QuotaError
 
 log = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
 MAX_ATTEMPTS = 6
+PAGE_SIZE = 20
 BASE_DELAY_S = 2.0
 POLL_INTERVAL_S = 2.0
 UPLOAD_TIMEOUT_S = 300.0  # per file, for the whole upload operation
@@ -179,30 +180,38 @@ class GeminiStore:
             raise StoreError(f"upload of {path.name} failed: {operation.error}")
         return operation.response.document_name
 
-    def list_documents(self) -> dict[str, tuple[str, str]]:
-        """article_id -> (document name, content_hash). Newest wins on duplicates."""
+    def scan(self) -> Listing:
+        """The newest document per article; older copies of an article are 'stale'."""
         documents = self._retry(
             lambda: list(
-                self.client.file_search_stores.documents.list(parent=self.store_name)
+                self.client.file_search_stores.documents.list(
+                    parent=self.store_name, config={"page_size": PAGE_SIZE}
+                )
             ),
             "list documents",
         )
-        found: dict[str, types.Document] = {}
+        by_article: dict[str, list[types.Document]] = {}
         for doc in documents:
             article_id = _metadata_value(doc, "article_id")
             if article_id is None:
                 log.warning("Document %s has no article_id metadata, ignored", doc.name)
                 continue
-            if article_id in found:
-                log.warning("Duplicate documents for article %s: %s and %s",
-                            article_id, found[article_id].name, doc.name)
-                if _created(doc) <= _created(found[article_id]):
-                    continue
-            found[article_id] = doc
-        return {
-            article_id: (doc.name, _metadata_value(doc, "content_hash") or "")
-            for article_id, doc in found.items()
-        }
+            by_article.setdefault(article_id, []).append(doc)
+        current: dict[str, tuple[str, str]] = {}
+        stale: list[str] = []
+        for article_id, docs in by_article.items():
+            docs.sort(key=_created)  # oldest first, newest last
+            newest = docs[-1]
+            current[article_id] = (newest.name, _metadata_value(newest, "content_hash") or "")
+            if len(docs) > 1:
+                log.warning("Article %s has %d documents; keeping the newest %s",
+                            article_id, len(docs), newest.name)
+                stale.extend(doc.name for doc in docs[:-1])
+        return Listing(current, stale)
+
+    def list_documents(self) -> dict[str, tuple[str, str]]:
+        """article_id -> (document name, content_hash)."""
+        return self.scan().current
 
     def delete(self, document_name: str) -> None:
         self._retry(

@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from kbsync.sync import QuotaError, estimate_chunks, sync  # noqa: E402
+from kbsync.sync import Listing, QuotaError, estimate_chunks, sync  # noqa: E402
 from kbsync.zendesk import Article  # noqa: E402
 
 
@@ -14,10 +14,11 @@ class FakeStore:
     def __init__(self) -> None:
         self.docs: dict[str, tuple[str, str]] = {}  # article_id -> (name, hash)
         self.deleted: list[str] = []
+        self.stale: list[str] = []  # older duplicate documents to report
         self._n = 0
 
-    def list_documents(self) -> dict[str, tuple[str, str]]:
-        return dict(self.docs)
+    def scan(self) -> Listing:
+        return Listing(dict(self.docs), list(self.stale))
 
     def upload(self, path: Path, article_id: str, content_hash: str, url: str) -> str:
         self._n += 1
@@ -132,3 +133,24 @@ def test_quota_streak_is_reset_by_a_success(tmp_path):
 
     counts = sync([make(i) for i in range(1, 13)], Alternating(), tmp_path)
     assert counts.aborted is None and counts.failed == 6 and counts.added == 6
+
+
+def test_older_duplicates_are_deleted_and_counted(tmp_path):
+    store = FakeStore()
+    articles = [make(1), make(2)]
+    sync(articles, store, tmp_path)
+    store.stale = ["docs/old-1", "docs/old-2"]
+    counts = sync(articles, store, tmp_path)
+    assert counts.duplicates_removed == 2 and counts.skipped == 2
+    assert store.deleted == ["docs/old-1", "docs/old-2"]
+
+
+def test_failed_duplicate_delete_is_a_failure_not_a_crash(tmp_path):
+    class Broken(FakeStore):
+        def delete(self, document_name: str) -> None:
+            raise RuntimeError("nope")
+
+    store = Broken()
+    store.stale = ["docs/old"]
+    counts = sync([make(1)], store, tmp_path)
+    assert counts.failed == 1 and counts.duplicates_removed == 0 and counts.added == 1
