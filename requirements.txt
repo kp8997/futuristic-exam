@@ -1,6 +1,6 @@
-requests
-beautifulsoup4
-markdownify
-google-genai
-python-dotenv
-pytest
+requests==2.34.2
+beautifulsoup4==4.15.0
+markdownify==1.2.4
+google-genai==3.12.0
+python-dotenv==1.2.4
+pytest==9.2.0
