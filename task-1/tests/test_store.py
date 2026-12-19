@@ -176,3 +176,19 @@ def test_delete_uses_force():
     make_store(client).delete("d/a")
     name, config = client.deleted[0]
     assert name == "d/a" and config.force is True
+
+
+def test_upload_times_out_when_operation_never_finishes(tmp_path):
+    path = tmp_path / "1-a.md"
+    path.write_text("hi")
+    client = FakeClient([])
+    client.operations.get = lambda op: SimpleNamespace(done=False)
+    now = {"t": 0.0}
+
+    def sleep(seconds: float) -> None:
+        now["t"] += seconds
+
+    store = GeminiStore(client, "fileSearchStores/s", 400, 40, sleep=sleep, clock=lambda: now["t"])
+    with pytest.raises(StoreError, match="timed out"):
+        store.upload(path, "1", "abc", "u")
+    assert 300 <= now["t"] < 310

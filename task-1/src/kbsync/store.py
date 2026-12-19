@@ -22,6 +22,7 @@ T = TypeVar("T")
 MAX_ATTEMPTS = 6
 BASE_DELAY_S = 2.0
 POLL_INTERVAL_S = 2.0
+UPLOAD_TIMEOUT_S = 300.0  # per file, for the whole upload operation
 FORCE_DELETE = types.DeleteDocumentConfig(force=True)
 
 
@@ -131,12 +132,14 @@ class GeminiStore:
         chunk_tokens: int,
         chunk_overlap: int,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.client = client
         self.store_name = store_name
         self.chunk_tokens = chunk_tokens
         self.chunk_overlap = chunk_overlap
         self.sleep = sleep
+        self.clock = clock
 
     def _retry(self, call: Callable[[], T], what: str) -> T:
         return with_retry(call, what, self.sleep)
@@ -163,7 +166,10 @@ class GeminiStore:
             ),
             f"upload {path.name}",
         )
+        deadline = self.clock() + UPLOAD_TIMEOUT_S
         while not operation.done:
+            if self.clock() >= deadline:
+                raise StoreError(f"upload of {path.name} timed out after {UPLOAD_TIMEOUT_S:.0f}s")
             self.sleep(POLL_INTERVAL_S)
             current = operation
             operation = self._retry(
