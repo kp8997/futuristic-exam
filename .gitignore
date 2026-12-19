@@ -3,3 +3,4 @@
 articles/
 __pycache__/
 .pytest_cache/
+last_run.json

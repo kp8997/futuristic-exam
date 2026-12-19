@@ -1,0 +1,40 @@
+import json
+import logging
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+
+from kbsync.report import build_report, log_summary, write_last_run  # noqa: E402
+from kbsync.sync import Counts  # noqa: E402
+
+START = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def test_ok_report_written_as_json(tmp_path):
+    report = build_report(START, START + timedelta(seconds=12.5), 399, Counts(5, 2, 392), 800)
+    path = tmp_path / "last_run.json"
+    write_last_run(report, path)
+    data = json.loads(path.read_text())
+    assert data["status"] == "ok" and data["error"] is None
+    assert (data["added"], data["updated"], data["skipped"]) == (5, 2, 392)
+    assert data["duration_s"] == 12.5
+    assert data["articles_seen"] == 399 and data["chunks_estimate"] == 800
+    assert set(data) == {
+        "started_at", "finished_at", "duration_s", "articles_seen", "added",
+        "updated", "skipped", "chunks_estimate", "status", "error",
+    }
+
+
+def test_error_report_has_zero_counts():
+    report = build_report(START, START, 0, None, error="boom")
+    assert report.status == "error" and report.error == "boom"
+    assert report.added == report.updated == report.skipped == 0
+
+
+def test_summary_line(caplog):
+    report = build_report(START, START, 3, Counts(1, 1, 1))
+    with caplog.at_level(logging.INFO, logger="kbsync"):
+        log_summary(report)
+    assert "added=1 updated=1 skipped=1" in caplog.text
