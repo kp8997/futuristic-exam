@@ -8,6 +8,7 @@ import argparse
 import logging
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
@@ -16,7 +17,8 @@ from google import genai  # noqa: E402
 from google.genai import types  # noqa: E402
 
 from kbsync.config import load_settings  # noqa: E402
-from kbsync.store import find_store, with_retry  # noqa: E402
+from kbsync.store import StoreError, find_store, with_retry  # noqa: E402
+from kbsync.sync import QuotaError  # noqa: E402
 
 SYSTEM_PROMPT = """You are OptiBot, the customer-support bot for OptiSigns.com.
 • Tone: helpful, factual, concise.
@@ -32,16 +34,56 @@ def cited_urls(answer: str) -> list[str]:
     return list(dict.fromkeys(ARTICLE_URL.findall(answer)))
 
 
-def retrieved_titles(response: types.GenerateContentResponse) -> list[str]:
-    """Titles of the documents File Search retrieved for this answer."""
-    titles: list[str] = []
+MAX_SOURCES = 3
+
+
+@dataclass(frozen=True)
+class RetrievedDoc:
+    title: str
+    url: str | None  # from the document's "url" custom metadata
+
+
+def retrieved_docs(response: types.GenerateContentResponse) -> list[RetrievedDoc]:
+    """The distinct documents File Search retrieved for this answer."""
+    docs: list[RetrievedDoc] = []
     for candidate in response.candidates or []:
         metadata = candidate.grounding_metadata
         for chunk in (metadata.grounding_chunks if metadata else None) or []:
-            title = chunk.retrieved_context.title if chunk.retrieved_context else None
-            if title and title not in titles:
-                titles.append(title)
-    return titles
+            context = chunk.retrieved_context
+            if context is None or not context.title:
+                continue
+            url = next(
+                (m.string_value for m in context.custom_metadata or [] if m.key == "url"),
+                None,
+            )
+            doc = RetrievedDoc(context.title, url)
+            if doc not in docs:
+                docs.append(doc)
+    return docs
+
+
+def pick_sources(answer: str, docs: list[RetrievedDoc]) -> list[str]:
+    """Up to 3 URLs, all of them from retrieved documents.
+
+    Prefer the URLs the model wrote in the answer; if none of them was actually
+    retrieved (or there are none), fall back to the retrieved documents' URLs.
+    """
+    retrieved = list(dict.fromkeys(d.url for d in docs if d.url))
+    from_answer = [url for url in cited_urls(answer) if url in retrieved]
+    return (from_answer or retrieved)[:MAX_SOURCES]
+
+
+def empty_reason(response: types.GenerateContentResponse) -> str | None:
+    """Why there is no answer text (blocked, cut off, or just empty); None if there is text."""
+    if (response.text or "").strip():
+        return None
+    feedback = response.prompt_feedback
+    if feedback and feedback.block_reason:
+        return f"The question was blocked ({feedback.block_reason})."
+    for candidate in response.candidates or []:
+        if candidate.finish_reason and candidate.finish_reason.name != "STOP":
+            return f"The answer was not produced (finish reason: {candidate.finish_reason.name})."
+    return "The model returned an empty answer."
 
 
 def ask(question: str) -> int:
@@ -50,7 +92,11 @@ def ask(question: str) -> int:
         print("GEMINI_API_KEY is missing.", file=sys.stderr)
         return 1
     client = genai.Client(api_key=settings.gemini_api_key)
-    store_name = find_store(client, settings.store_display_name)
+    try:
+        store_name = find_store(client, settings.store_display_name)
+    except StoreError as exc:
+        print(f"Cannot pick a store: {exc}", file=sys.stderr)
+        return 1
     if store_name is None:
         print(f"Store {settings.store_display_name!r} not found. Run main.py --upload-all.",
               file=sys.stderr)
@@ -59,20 +105,29 @@ def ask(question: str) -> int:
         system_instruction=SYSTEM_PROMPT,
         tools=[types.Tool(file_search=types.FileSearch(file_search_store_names=[store_name]))],
     )
-    response = with_retry(
-        lambda: client.models.generate_content(
-            model=settings.model, contents=question, config=config
-        ),
-        "generate_content",
-    )
+    try:
+        response = with_retry(
+            lambda: client.models.generate_content(
+                model=settings.model, contents=question, config=config
+            ),
+            "generate_content",
+        )
+    except QuotaError as exc:
+        print(f"Quota exhausted: {exc}", file=sys.stderr)
+        return 1
+    reason = empty_reason(response)
+    if reason:
+        print(reason, file=sys.stderr)
+        return 1
     answer = response.text or ""
+    docs = retrieved_docs(response)
     print(answer)
     print("\nCited sources:")
-    for url in cited_urls(answer):
+    for url in pick_sources(answer, docs):
         print(f"  {url}")
     print("\nRetrieved documents:")
-    for title in retrieved_titles(response):
-        print(f"  {title}")
+    for doc in docs:
+        print(f"  {doc.title}")
     return 0
 
 
