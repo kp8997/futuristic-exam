@@ -33,7 +33,7 @@ if [ "$(stat -c %u "$output_dir")" != "1000" ]; then
   sudo chown 1000:1000 "$output_dir"
 fi
 # nginx (www-data) must be able to read the two files.
-chmod 755 "$output_dir"
+sudo chmod 755 "$output_dir"
 
 # The container sees the folder as /out; -e after --env-file wins over OUTPUT_DIR in .env.
 run_args=(--rm --env-file "$env_file" -v "$output_dir:/out" -e OUTPUT_DIR=/out)
@@ -41,7 +41,7 @@ run_args=(--rm --env-file "$env_file" -v "$output_dir:/out" -e OUTPUT_DIR=/out)
 # The smoke test writes its log into a throwaway folder, so output_dir only holds real runs.
 echo "Smoke test (dry run, no network calls)"
 smoke_dir="$(mktemp -d)"
-trap 'rm -rf "$smoke_dir"' EXIT
+trap 'sudo rm -rf "$smoke_dir"' EXIT  # files in it belong to uid 1000
 sudo chown 1000:1000 "$smoke_dir"
 docker run --rm --env-file "$env_file" -v "$smoke_dir:/out" -e OUTPUT_DIR=/out \
   "$image" python main.py --dry-run
