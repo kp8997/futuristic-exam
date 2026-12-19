@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from kbsync.sync import estimate_chunks, sync  # noqa: E402
+from kbsync.sync import QuotaError, estimate_chunks, sync  # noqa: E402
 from kbsync.zendesk import Article  # noqa: E402
 
 
@@ -106,3 +106,29 @@ def test_failed_update_keeps_old_document(tmp_path):
 def test_estimate_chunks():
     assert estimate_chunks("x" * 3600, 400, 40) == 3  # 900 tokens / 360
     assert estimate_chunks("", 400, 40) == 1
+
+
+class QuotaStore(FakeStore):
+    """Raises QuotaError for every upload."""
+
+    def upload(self, path: Path, article_id: str, content_hash: str, url: str) -> str:
+        raise QuotaError("429")
+
+
+def test_five_quota_failures_in_a_row_stop_the_run(tmp_path, caplog):
+    store = QuotaStore()
+    counts = sync([make(i) for i in range(1, 11)], store, tmp_path)
+    assert counts.failed == 5
+    assert counts.aborted == "quota exhausted"
+    assert "quota exhausted" in caplog.text
+
+
+def test_quota_streak_is_reset_by_a_success(tmp_path):
+    class Alternating(FakeStore):
+        def upload(self, path, article_id, content_hash, url):
+            if int(article_id) % 2:
+                raise QuotaError("429")
+            return super().upload(path, article_id, content_hash, url)
+
+    counts = sync([make(i) for i in range(1, 13)], Alternating(), tmp_path)
+    assert counts.aborted is None and counts.failed == 6 and counts.added == 6

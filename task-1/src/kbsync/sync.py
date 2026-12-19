@@ -40,6 +40,7 @@ class Counts:
     failed: int = 0
     failures: list[str] = field(default_factory=list)  # "article_id: error"
     chunks_estimate: int = 0
+    aborted: str | None = None  # why the run stopped early, e.g. "quota exhausted"
 
 
 def content_hash(markdown: str) -> str:
@@ -47,6 +48,7 @@ def content_hash(markdown: str) -> str:
 
 
 CHARS_PER_TOKEN = 4
+MAX_QUOTA_FAILURES = 5  # consecutive 429 failures before the run gives up
 
 
 def estimate_chunks(markdown: str, chunk_tokens: int, chunk_overlap: int) -> int:
@@ -94,18 +96,27 @@ def sync(
 
     Markdown is written to out_dir (the upload needs a file on disk). Articles
     that disappeared from the help center are never deleted from the store.
-    A failure on one article is recorded in the counts and the run continues.
+    A failure on one article is recorded in the counts and the run continues,
+    except after MAX_QUOTA_FAILURES quota failures in a row, which stops the run.
     """
     counts = Counts()
     existing = store.list_documents()
     out_dir.mkdir(parents=True, exist_ok=True)
+    quota_streak = 0
     for article in articles:
         try:
             _sync_one(article, existing, store, out_dir, base_url, counts, chunk_size)
+            quota_streak = 0
         except Exception as exc:  # one bad article must not stop the run
             counts.failed += 1
             counts.failures.append(f"{article.id}: {exc}")
             log.error("Article %s failed: %s", article.id, exc)
+            quota_streak = quota_streak + 1 if isinstance(exc, QuotaError) else 0
+            if quota_streak >= MAX_QUOTA_FAILURES:
+                counts.aborted = "quota exhausted"
+                log.error("quota exhausted: %d articles in a row failed with 429, stopping",
+                          quota_streak)
+                break
     seen_ids = {str(a.id) for a in articles}
     gone = len(set(existing) - seen_ids)
     if gone:
