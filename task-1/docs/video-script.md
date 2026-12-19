@@ -49,8 +49,8 @@ On screen: green `verify` job (pytest) and green `deploy` job (environment `prod
 
 ## 6. Public run record (0:20)
 Say: "The last run is public, so anyone can check it."
-Browser: `https://DOMAIN/futuristic/last_run.json`, then `https://DOMAIN/futuristic/last_run.log` (replace DOMAIN).
-On screen: JSON with `status: "ok"`, the counts and timestamps from today, then the readable log. Try `https://DOMAIN/futuristic/` to show 404.
+Browser: `https://etymologies.duckdns.org/futuristic/last_run.json`, then `https://etymologies.duckdns.org/futuristic/last_run.log`.
+On screen: JSON with `status: "ok"`, the counts and timestamps from today, then the readable log. Try `https://etymologies.duckdns.org/futuristic/` to show 404.
 
 ## 7. Cron entry (0:15)
 Say: "A daily cron entry runs the container at 02:00 Ho Chi Minh time."
@@ -69,4 +69,4 @@ On screen: a row of dots and `66 passed` (or the current count).
 ## Before recording
 - The `.env` must not appear on screen; do not run `cat .env`.
 - Do scene 4 after scene 2 and scene 3, with the full store in place, so `skipped` equals the article count.
-- Replace DOMAIN and the server details in scenes 6 and 7.
+- Replace the server details in scene 7.
