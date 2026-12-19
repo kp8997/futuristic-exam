@@ -47,6 +47,22 @@ def _iframes_to_links(soup: BeautifulSoup, base_url: str) -> None:
         frame.replace_with(paragraph)
 
 
+def _normalise_headings(soup: BeautifulSoup) -> None:
+    """Make article headings start at h2 and never skip a level.
+
+    The title is the only h1 (added in the header). Each heading becomes one
+    level below its nearest earlier heading of a smaller original level.
+    """
+    stack: list[tuple[int, int]] = []  # (original level, new level)
+    for tag in soup.find_all(re.compile(r"^h[1-6]$")):
+        original = int(tag.name[1])
+        while stack and stack[-1][0] >= original:
+            stack.pop()
+        new = min(stack[-1][1] + 1, 6) if stack else 2
+        stack.append((original, new))
+        tag.name = f"h{new}"
+
+
 def _callouts_to_blockquotes(soup: BeautifulSoup) -> None:
     """Zendesk callout boxes are single-column tables; turn them into blockquotes.
 
@@ -81,6 +97,7 @@ def to_markdown(article: Article, base_url: str | None = None) -> str:
     _remove_noise(soup)
     _iframes_to_links(soup, base)
     _callouts_to_blockquotes(soup)
+    _normalise_headings(soup)
     _absolutize_links(soup, base)
     body = markdownify(str(soup), heading_style="ATX")
     header = f"# {article.title}\n\nArticle URL: {article.html_url}"

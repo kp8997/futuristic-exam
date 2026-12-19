@@ -89,6 +89,19 @@ def test_real_table_is_kept():
     assert "| A | B |" in md
 
 
+def test_headings_start_at_h2_and_do_not_skip_levels():
+    html = "<h1>Intro</h1><h3>Deep</h3><h5>Deeper</h5><h3>Back</h3><h1>Next</h1>"
+    md = to_markdown(make(html), BASE)
+    lines = [line for line in md.splitlines() if line.startswith("#")]
+    assert lines == ["# Hello World", "## Intro", "### Deep", "#### Deeper", "### Back", "## Next"]
+
+
+def test_only_one_h1_when_body_starts_at_h3():
+    md = to_markdown(make("<h3>First</h3><h2>Second</h2>"), BASE)
+    assert sum(line.startswith("# ") for line in md.splitlines()) == 1
+    assert "## First" in md and "## Second" in md
+
+
 def test_multi_row_single_column_table_becomes_blockquote():
     html = "<table><tr><td><b>TIP</b></td></tr><tr><td>Use a playlist.</td></tr></table>"
     md = to_markdown(make(html), BASE)
