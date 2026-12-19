@@ -17,6 +17,7 @@ class Settings:
     chunk_tokens: int
     chunk_overlap: int
     min_articles: int
+    model: str
 
     @property
     def has_api_key(self) -> bool:
@@ -39,4 +40,5 @@ def load_settings() -> Settings:
         chunk_tokens=int(_get("CHUNK_TOKENS", "400")),
         chunk_overlap=int(_get("CHUNK_OVERLAP", "40")),
         min_articles=int(_get("MIN_ARTICLES", "30")),
+        model=_get("MODEL", "gemini-3.8-flash"),
     )
