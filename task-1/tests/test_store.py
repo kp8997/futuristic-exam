@@ -1,0 +1,137 @@
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from google.genai import errors, types
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+
+from kbsync.store import GeminiStore, StoreError, with_retry  # noqa: E402
+
+
+def rate_limit_error() -> errors.ClientError:
+    return errors.ClientError(429, {"error": {"message": "quota", "status": "RESOURCE_EXHAUSTED"}})
+
+
+def test_retry_waits_then_succeeds(caplog):
+    calls = {"n": 0}
+    waits: list[float] = []
+
+    def flaky() -> str:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise rate_limit_error()
+        return "ok"
+
+    assert with_retry(flaky, "thing", waits.append) == "ok"
+    assert waits == [2.0, 4.0]
+    assert "429" in caplog.text
+
+
+def test_retry_gives_up_after_max_attempts():
+    def always() -> None:
+        raise rate_limit_error()
+
+    with pytest.raises(errors.ClientError):
+        with_retry(always, "thing", lambda _: None)
+
+
+def test_other_errors_are_not_retried():
+    calls = {"n": 0}
+
+    def bad() -> None:
+        calls["n"] += 1
+        raise errors.ClientError(400, {"error": {"message": "bad", "status": "INVALID"}})
+
+    with pytest.raises(errors.ClientError):
+        with_retry(bad, "thing", lambda _: None)
+    assert calls["n"] == 1
+
+
+def doc(name: str, article_id: str, content_hash: str, day: int) -> types.Document:
+    return types.Document(
+        name=name,
+        create_time=datetime(2026, 1, day, tzinfo=timezone.utc),
+        custom_metadata=[
+            types.CustomMetadata(key="article_id", string_value=article_id),
+            types.CustomMetadata(key="content_hash", string_value=content_hash),
+        ],
+    )
+
+
+class FakeClient:
+    """Just enough of genai.Client for GeminiStore."""
+
+    def __init__(self, documents: list[types.Document]) -> None:
+        self.uploads: list[dict] = []
+        self.deleted: list[tuple[str, object]] = []
+        self.polls = 0
+        docs = documents
+        outer = self
+
+        class Documents:
+            def list(self, parent: str):
+                return iter(docs)
+
+            def delete(self, name: str, config=None):
+                outer.deleted.append((name, config))
+
+        class Stores:
+            documents = Documents()
+
+            def upload_to_file_search_store(self, file_search_store_name, file, config):
+                outer.uploads.append({"store": file_search_store_name, "file": file, "config": config})
+                return SimpleNamespace(done=False)
+
+        class Operations:
+            def get(self, operation):
+                outer.polls += 1
+                response = SimpleNamespace(document_name="stores/s/documents/new")
+                return SimpleNamespace(done=True, error=None, response=response)
+
+        self.file_search_stores = Stores()
+        self.operations = Operations()
+
+
+def make_store(client: FakeClient) -> GeminiStore:
+    return GeminiStore(client, "fileSearchStores/s", 400, 40, sleep=lambda _: None)
+
+
+def test_list_documents_maps_metadata_and_keeps_newest_duplicate(caplog):
+    client = FakeClient([doc("d/a", "1", "h-old", 1), doc("d/b", "2", "h2", 2), doc("d/c", "1", "h-new", 3)])
+    result = make_store(client).list_documents()
+    assert result == {"1": ("d/c", "h-new"), "2": ("d/b", "h2")}
+    assert "Duplicate" in caplog.text
+
+
+def test_upload_sends_metadata_and_chunking_and_waits(tmp_path):
+    path = tmp_path / "1-a.md"
+    path.write_text("hi")
+    client = FakeClient([])
+    name = make_store(client).upload(path, "1", "abc", "https://x/1")
+    assert name == "stores/s/documents/new"
+    assert client.polls == 1
+    sent = client.uploads[0]
+    assert sent["store"] == "fileSearchStores/s"
+    metadata = {m.key: m.string_value for m in sent["config"].custom_metadata}
+    assert metadata == {"article_id": "1", "content_hash": "abc", "url": "https://x/1"}
+    chunking = sent["config"].chunking_config.white_space_config
+    assert (chunking.max_tokens_per_chunk, chunking.max_overlap_tokens) == (400, 40)
+
+
+def test_upload_raises_when_operation_has_error(tmp_path):
+    path = tmp_path / "1-a.md"
+    path.write_text("hi")
+    client = FakeClient([])
+    client.operations.get = lambda op: SimpleNamespace(done=True, error={"message": "nope"}, response=None)
+    with pytest.raises(StoreError):
+        make_store(client).upload(path, "1", "abc", "u")
+
+
+def test_delete_uses_force():
+    client = FakeClient([])
+    make_store(client).delete("d/a")
+    name, config = client.deleted[0]
+    assert name == "d/a" and config.force is True
