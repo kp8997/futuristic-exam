@@ -23,6 +23,9 @@ def setup_logging(level: int = logging.INFO, log_file: Path | None = None) -> No
     root = logging.getLogger()
     root.handlers = handlers
     root.setLevel(level)
+    # Per-request lines from the HTTP and Google libraries drown out our own log.
+    for noisy in ("httpx", "httpx2", "httpcore", "google_genai", "google"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
 @dataclass(frozen=True)

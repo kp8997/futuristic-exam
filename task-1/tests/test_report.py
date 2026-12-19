@@ -60,3 +60,9 @@ def test_log_file_holds_only_this_run(tmp_path):
         logging.getLogger("kbsync").info(message)
         logging.shutdown()
     assert "second run" in path.read_text() and "first run" not in path.read_text()
+
+
+def test_request_logs_are_quiet(tmp_path):
+    setup_logging(log_file=tmp_path / "run.log")
+    assert logging.getLogger("httpx").getEffectiveLevel() == logging.WARNING
+    assert logging.getLogger("kbsync").getEffectiveLevel() == logging.INFO
