@@ -1,1 +1,44 @@
-Hello world
+# OptiBot knowledge-base sync
+
+A job that scrapes the OptiSigns help center (Zendesk API) into one Markdown file per article and keeps a Google Gemini File Search store in sync with them. `ask.py` then answers questions from that store and cites the article URLs.
+
+## Setup
+```bash
+cp .env.sample .env        # fill in GEMINI_API_KEY; the other settings have defaults
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Run
+```bash
+python main.py                                  # daily sync: scrape, convert, upload new/changed
+python main.py --dry-run                        # setup check, no network calls
+python ask.py "How do I add a YouTube video?"   # answer + cited Article URL lines
+python -m pytest -q                             # tests (no network)
+
+docker build -t optibot-kb:latest .
+docker run --rm --env-file .env -v "$PWD/out":/out -e OUTPUT_DIR=/out optibot-kb:latest
+```
+`last_run.json` and `last_run.log` are written to `OUTPUT_DIR` (default: this folder). Exit code 0 means every article synced.
+
+## Chunking
+Each file is uploaded with 400-token chunks and 40 tokens of overlap (`CHUNK_TOKENS`, `CHUNK_OVERLAP`). Help articles are short, so small chunks keep each retrieved passage on one topic and make citations tighter. The API does not return a chunk count, so the number in the log and report is an estimate (tokens / (400 - 40), with tokens approximated from characters).
+
+## Delta
+The SHA-256 of each article's Markdown is stored as document metadata (with `article_id` and `url`). Each run compares it with the store: **added** (new article), **updated** (hash changed: new copy uploaded, old one deleted), **skipped** (same hash) or **failed** (recorded, the run goes on). If an article has several documents, the newest is kept and the older ones are deleted. The run stops early after 5 consecutive quota (429) failures. Status is `ok`, `partial` (some failed) or `error`.
+
+## Daily job
+Pushes to `master` that touch `task-1/` run tests, then deploy over SSH to Khang's own server (`.github/workflows/deploy.yml`, steps in [docs/deploy.md](docs/deploy.md)). Cron on the server runs the container at 02:00 Asia/Ho_Chi_Minh. The latest run is public:
+- https://**DOMAIN**/futuristic/last_run.json
+- https://**DOMAIN**/futuristic/last_run.log
+
+(`DOMAIN` is a placeholder to replace with the real domain.)
+
+![Run screenshot](docs/screenshot.png)
+
+## Cut, and next
+- A failed article is retried only by the next daily run.
+- No alerting when a run fails; only the public `last_run.json` status.
+- Next: delete store documents for articles removed from the help center, and a nightly answer-quality check with `ask.py`.
+
+Plan and design by Khang Phan. Implemented with AI assistance under Khang's direction; reviewed and tested by Khang.
