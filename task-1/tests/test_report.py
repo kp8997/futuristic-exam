@@ -23,7 +23,8 @@ def test_ok_report_written_as_json(tmp_path):
     assert data["articles_seen"] == 399 and data["chunks_estimate"] == 800
     assert set(data) == {
         "started_at", "finished_at", "duration_s", "articles_seen", "added",
-        "updated", "skipped", "chunks_estimate", "status", "error",
+        "updated", "skipped", "failed", "failures", "chunks_estimate", "status",
+        "error",
     }
 
 
@@ -37,4 +38,10 @@ def test_summary_line(caplog):
     report = build_report(START, START, 3, Counts(1, 1, 1))
     with caplog.at_level(logging.INFO, logger="kbsync"):
         log_summary(report)
-    assert "added=1 updated=1 skipped=1" in caplog.text
+    assert "added=1 updated=1 skipped=1 failed=0" in caplog.text
+
+
+def test_failures_are_counted_in_report():
+    counts = Counts(added=1, failed=1, failures=["7: boom"])
+    report = build_report(START, START, 2, counts)
+    assert report.failed == 1 and report.failures == ["7: boom"]

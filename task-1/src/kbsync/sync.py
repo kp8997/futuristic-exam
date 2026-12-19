@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -32,10 +33,50 @@ class Counts:
     added: int = 0
     updated: int = 0
     skipped: int = 0
+    failed: int = 0
+    failures: list[str] = field(default_factory=list)  # "article_id: error"
+    chunks_estimate: int = 0
 
 
 def content_hash(markdown: str) -> str:
     return hashlib.sha256(markdown.encode("utf-8")).hexdigest()
+
+
+CHARS_PER_TOKEN = 4
+
+
+def estimate_chunks(markdown: str, chunk_tokens: int, chunk_overlap: int) -> int:
+    """Rough chunk count: tokens (about 4 chars each) / (chunk size - overlap)."""
+    tokens = len(markdown) / CHARS_PER_TOKEN
+    return max(1, math.ceil(tokens / (chunk_tokens - chunk_overlap)))
+
+
+def _sync_one(
+    article: Article,
+    existing: dict[str, tuple[str, str]],
+    store: Store,
+    out_dir: Path,
+    base_url: str | None,
+    counts: Counts,
+    chunk_size: tuple[int, int],
+) -> None:
+    article_id = str(article.id)
+    markdown = to_markdown(article, base_url)
+    new_hash = content_hash(markdown)
+    old = existing.get(article_id)
+    if old is not None and old[1] == new_hash:
+        counts.skipped += 1
+        return
+    path = out_dir / filename(article)
+    path.write_text(markdown, encoding="utf-8")
+    # Upload first, delete the old version after: a failed upload keeps the old one.
+    store.upload(path, article_id, new_hash, article.html_url)
+    counts.chunks_estimate += estimate_chunks(markdown, *chunk_size)
+    if old is None:
+        counts.added += 1
+    else:
+        store.delete(old[0])
+        counts.updated += 1
 
 
 def sync(
@@ -43,32 +84,24 @@ def sync(
     store: Store,
     out_dir: Path,
     base_url: str | None = None,
+    chunk_size: tuple[int, int] = (400, 40),
 ) -> Counts:
     """Bring the store in line with the articles.
 
     Markdown is written to out_dir (the upload needs a file on disk). Articles
     that disappeared from the help center are never deleted from the store.
+    A failure on one article is recorded in the counts and the run continues.
     """
     counts = Counts()
     existing = store.list_documents()
     out_dir.mkdir(parents=True, exist_ok=True)
     for article in articles:
-        article_id = str(article.id)
-        markdown = to_markdown(article, base_url)
-        new_hash = content_hash(markdown)
-        old = existing.get(article_id)
-        if old is not None and old[1] == new_hash:
-            counts.skipped += 1
-            continue
-        path = out_dir / filename(article)
-        path.write_text(markdown, encoding="utf-8")
-        # Upload first, delete the old version after: a failed upload keeps the old one.
-        store.upload(path, article_id, new_hash, article.html_url)
-        if old is None:
-            counts.added += 1
-        else:
-            store.delete(old[0])
-            counts.updated += 1
+        try:
+            _sync_one(article, existing, store, out_dir, base_url, counts, chunk_size)
+        except Exception as exc:  # one bad article must not stop the run
+            counts.failed += 1
+            counts.failures.append(f"{article.id}: {exc}")
+            log.error("Article %s failed: %s", article.id, exc)
     seen_ids = {str(a.id) for a in articles}
     gone = len(set(existing) - seen_ids)
     if gone:

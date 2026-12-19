@@ -30,6 +30,8 @@ class RunReport:
     added: int
     updated: int
     skipped: int
+    failed: int
+    failures: list[str]
     chunks_estimate: int
     status: str  # "ok" or "error"
     error: str | None
@@ -52,6 +54,8 @@ def build_report(
         added=counts.added,
         updated=counts.updated,
         skipped=counts.skipped,
+        failed=counts.failed,
+        failures=counts.failures,
         chunks_estimate=chunks_estimate,
         status="error" if error else "ok",
         error=error,
@@ -64,7 +68,11 @@ def write_last_run(report: RunReport, path: Path = Path("last_run.json")) -> Non
 
 def log_summary(report: RunReport) -> None:
     logging.getLogger("kbsync").info(
-        "added=%d updated=%d skipped=%d", report.added, report.updated, report.skipped
+        "added=%d updated=%d skipped=%d failed=%d",
+        report.added,
+        report.updated,
+        report.skipped,
+        report.failed,
     )
 
 

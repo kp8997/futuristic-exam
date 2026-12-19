@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from kbsync.sync import Counts, sync  # noqa: E402
+from kbsync.sync import estimate_chunks, sync  # noqa: E402
 from kbsync.zendesk import Article  # noqa: E402
 
 
@@ -36,7 +36,7 @@ def make(id: int, body: str = "<p>x</p>") -> Article:
 def test_first_run_adds_all(tmp_path):
     store = FakeStore()
     counts = sync([make(1), make(2), make(3)], store, tmp_path)
-    assert counts == Counts(added=3, updated=0, skipped=0)
+    assert (counts.added, counts.updated, counts.skipped) == (3, 0, 0)
     assert len(store.docs) == 3
     assert (tmp_path / "1-title-1.md").exists()
 
@@ -46,7 +46,7 @@ def test_second_run_skips_unchanged(tmp_path):
     articles = [make(1), make(2)]
     sync(articles, store, tmp_path)
     counts = sync(articles, store, tmp_path)
-    assert counts == Counts(added=0, updated=0, skipped=2)
+    assert (counts.added, counts.updated, counts.skipped) == (0, 0, 2)
     assert store.deleted == []
 
 
@@ -57,7 +57,7 @@ def test_edited_article_is_updated_and_old_document_deleted(tmp_path):
     old_name = store.docs["2"][0]
     articles[1] = replace(articles[1], body="<p>changed</p>")
     counts = sync(articles, store, tmp_path)
-    assert counts == Counts(added=0, updated=1, skipped=1)
+    assert (counts.added, counts.updated, counts.skipped) == (0, 1, 1)
     assert store.deleted == [old_name]
     assert store.docs["2"][0] != old_name
 
@@ -66,6 +66,43 @@ def test_missing_articles_are_not_deleted(tmp_path):
     store = FakeStore()
     sync([make(1), make(2)], store, tmp_path)
     counts = sync([make(1)], store, tmp_path)
-    assert counts == Counts(added=0, updated=0, skipped=1)
+    assert (counts.added, counts.updated, counts.skipped) == (0, 0, 1)
     assert store.deleted == []
     assert "2" in store.docs
+
+
+class FlakyStore(FakeStore):
+    """Fails the upload of one article id."""
+
+    def __init__(self, bad_id: str) -> None:
+        super().__init__()
+        self.bad_id = bad_id
+
+    def upload(self, path: Path, article_id: str, content_hash: str, url: str) -> str:
+        if article_id == self.bad_id:
+            raise RuntimeError("upload failed")
+        return super().upload(path, article_id, content_hash, url)
+
+
+def test_failed_article_is_recorded_and_run_continues(tmp_path):
+    store = FlakyStore(bad_id="2")
+    counts = sync([make(1), make(2), make(3)], store, tmp_path)
+    assert (counts.added, counts.failed) == (2, 1)
+    assert counts.failures == ["2: upload failed"]
+    assert set(store.docs) == {"1", "3"}
+
+
+def test_failed_update_keeps_old_document(tmp_path):
+    store = FakeStore()
+    sync([make(2)], store, tmp_path)
+    old = store.docs["2"]
+    flaky = FlakyStore(bad_id="2")
+    flaky.docs = dict(store.docs)
+    counts = sync([make(2, "<p>changed</p>")], flaky, tmp_path)
+    assert counts.failed == 1 and counts.updated == 0
+    assert flaky.deleted == [] and flaky.docs["2"] == old
+
+
+def test_estimate_chunks():
+    assert estimate_chunks("x" * 3600, 400, 40) == 3  # 900 tokens / 360
+    assert estimate_chunks("", 400, 40) == 1
