@@ -48,15 +48,20 @@ def _iframes_to_links(soup: BeautifulSoup, base_url: str) -> None:
 
 
 def _callouts_to_blockquotes(soup: BeautifulSoup) -> None:
-    """Zendesk callout boxes are one-cell tables; turn them into blockquotes."""
+    """Zendesk callout boxes are single-column tables; turn them into blockquotes.
+
+    Each row (for example "NOTE" then the text) becomes its own paragraph.
+    """
     for table in soup.find_all("table"):
-        if len(table.find_all("tr")) != 1:
-            continue
-        cells = table.find_all(["td", "th"])
-        if len(cells) != 1:
+        rows = table.find_all("tr")
+        row_cells = [row.find_all(["td", "th"]) for row in rows]
+        if not rows or any(len(cells) != 1 for cells in row_cells):
             continue
         quote = soup.new_tag("blockquote")
-        quote.extend(list(cells[0].contents))
+        for (cell,) in row_cells:
+            div = soup.new_tag("div")
+            div.extend(list(cell.contents))
+            quote.append(div)
         table.replace_with(quote)
 
 

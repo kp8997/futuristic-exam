@@ -87,3 +87,10 @@ def test_real_table_is_kept():
     html = "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"
     md = to_markdown(make(html), BASE)
     assert "| A | B |" in md
+
+
+def test_multi_row_single_column_table_becomes_blockquote():
+    html = "<table><tr><td><b>TIP</b></td></tr><tr><td>Use a playlist.</td></tr></table>"
+    md = to_markdown(make(html), BASE)
+    assert "> **TIP**" in md and "> Use a playlist." in md
+    assert "| --- |" not in md
