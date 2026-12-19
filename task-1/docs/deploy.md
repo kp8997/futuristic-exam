@@ -67,9 +67,8 @@ The deploy does **not** run the full sync. Cron does, once a day.
    (Replace `$OUTPUT_DIR` with the path from your `.env`.) Exit code 0 means
    every article was synced.
 
-   Note: the deploy's smoke test overwrites `last_run.log` with its own few
-   lines. `last_run.json` is untouched, and the 02:00 run replaces the log
-   again.
+   Note: the deploy's smoke test writes into a temporary folder that is removed
+   afterwards, so `OUTPUT_DIR` (and the public files) only ever hold real runs.
 
 ## C. nginx (once)
 

@@ -38,8 +38,13 @@ chmod 755 "$output_dir"
 # The container sees the folder as /out; -e after --env-file wins over OUTPUT_DIR in .env.
 run_args=(--rm --env-file "$env_file" -v "$output_dir:/out" -e OUTPUT_DIR=/out)
 
+# The smoke test writes its log into a throwaway folder, so output_dir only holds real runs.
 echo "Smoke test (dry run, no network calls)"
-docker run "${run_args[@]}" "$image" python main.py --dry-run
+smoke_dir="$(mktemp -d)"
+trap 'rm -rf "$smoke_dir"' EXIT
+sudo chown 1000:1000 "$smoke_dir"
+docker run --rm --env-file "$env_file" -v "$smoke_dir:/out" -e OUTPUT_DIR=/out \
+  "$image" python main.py --dry-run
 
 # Cron: drop our old lines, keep everything else, append ours at the end.
 # CRON_TZ only affects the lines after it, so other entries keep their own time zone.
