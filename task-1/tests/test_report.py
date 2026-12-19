@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from kbsync.report import build_report, log_summary, write_last_run  # noqa: E402
+from kbsync.report import build_report, log_summary, setup_logging, write_last_run  # noqa: E402
 from kbsync.sync import Counts  # noqa: E402
 
 START = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
@@ -23,7 +23,7 @@ def test_ok_report_written_as_json(tmp_path):
     assert data["articles_seen"] == 399 and data["chunks_estimate"] == 800
     assert set(data) == {
         "started_at", "finished_at", "duration_s", "articles_seen", "added",
-        "updated", "skipped", "failed", "failures", "chunks_estimate", "status",
+        "updated", "skipped", "failed", "failures", "chunks_estimate", "duplicates_removed", "status",
         "error",
     }
 
@@ -45,3 +45,18 @@ def test_failures_are_counted_in_report():
     counts = Counts(added=1, failed=1, failures=["7: boom"])
     report = build_report(START, START, 2, counts)
     assert report.failed == 1 and report.failures == ["7: boom"]
+
+
+def test_status_partial_when_some_failed_and_error_when_aborted():
+    assert build_report(START, START, 2, Counts(failed=1, failures=["7: x"])).status == "partial"
+    aborted = build_report(START, START, 2, Counts(aborted="quota exhausted"))
+    assert aborted.status == "error" and aborted.error == "quota exhausted"
+
+
+def test_log_file_holds_only_this_run(tmp_path):
+    path = tmp_path / "out" / "last_run.log"
+    for message in ("first run", "second run"):
+        setup_logging(log_file=path)
+        logging.getLogger("kbsync").info(message)
+        logging.shutdown()
+    assert "second run" in path.read_text() and "first run" not in path.read_text()

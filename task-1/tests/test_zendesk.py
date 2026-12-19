@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from kbsync import zendesk  # noqa: E402
 from kbsync.config import Settings  # noqa: E402
 
-SETTINGS = Settings("", "https://hc.example.com", "en-us", "kb", "articles", 400, 40, 2, "model")
+SETTINGS = Settings("", "https://hc.example.com", "en-us", "kb", "articles", "out", 400, 40, 2, "model")
 
 
 class FakeResponse:

@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from dotenv import load_dotenv
+
+
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2]  # the task-1/ folder
 
 
 @dataclass(frozen=True)
@@ -14,6 +18,7 @@ class Settings:
     locale: str
     store_display_name: str
     out_dir: str
+    output_dir: str  # where last_run.json and last_run.log go
     chunk_tokens: int
     chunk_overlap: int
     min_articles: int
@@ -37,6 +42,7 @@ def load_settings() -> Settings:
         locale=_get("LOCALE", "en-us"),
         store_display_name=_get("STORE_DISPLAY_NAME", "optibot-kb"),
         out_dir=_get("OUT_DIR", "articles"),
+        output_dir=_get("OUTPUT_DIR", str(DEFAULT_OUTPUT_DIR)),
         chunk_tokens=int(_get("CHUNK_TOKENS", "400")),
         chunk_overlap=int(_get("CHUNK_OVERLAP", "40")),
         min_articles=int(_get("MIN_ARTICLES", "30")),

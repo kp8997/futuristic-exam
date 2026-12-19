@@ -11,13 +11,17 @@ from pathlib import Path
 from kbsync.sync import Counts
 
 
-def setup_logging(level: int = logging.INFO) -> None:
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(
-        logging.Formatter("%(asctime)s %(levelname)s %(message)s")
-    )
+def setup_logging(level: int = logging.INFO, log_file: Path | None = None) -> None:
+    """Log to stdout and, if given, to log_file (overwritten, so it holds this run only)."""
+    formatter = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
+    if log_file is not None:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.FileHandler(log_file, mode="w", encoding="utf-8"))
+    for handler in handlers:
+        handler.setFormatter(formatter)
     root = logging.getLogger()
-    root.handlers = [handler]
+    root.handlers = handlers
     root.setLevel(level)
 
 
@@ -33,7 +37,8 @@ class RunReport:
     failed: int
     failures: list[str]
     chunks_estimate: int
-    status: str  # "ok" or "error"
+    duplicates_removed: int
+    status: str  # "ok", "partial" (some articles failed) or "error"
     error: str | None
 
 
@@ -46,6 +51,13 @@ def build_report(
     error: str | None = None,
 ) -> RunReport:
     counts = counts or Counts()
+    error = error or counts.aborted
+    if error:
+        status = "error"
+    elif counts.failed:
+        status = "partial"
+    else:
+        status = "ok"
     return RunReport(
         started_at=started.isoformat(),
         finished_at=finished.isoformat(),
@@ -57,12 +69,14 @@ def build_report(
         failed=counts.failed,
         failures=counts.failures,
         chunks_estimate=chunks_estimate,
-        status="error" if error else "ok",
+        duplicates_removed=counts.duplicates_removed,
+        status=status,
         error=error,
     )
 
 
 def write_last_run(report: RunReport, path: Path = Path("last_run.json")) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8")
 
 

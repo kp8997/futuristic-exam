@@ -27,6 +27,13 @@ from kbsync.zendesk import ZendeskError, fetch_articles  # noqa: E402
 log = logging.getLogger("kbsync")
 
 
+def positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Sync help center to Gemini.")
     parser.add_argument(
@@ -42,14 +49,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--upload-all",
         action="store_true",
-        help="Fetch articles and upload the new or changed ones to the Gemini store.",
+        help="Same as running with no flag: sync the Gemini store (kept for older commands).",
     )
     parser.add_argument(
         "--limit",
-        type=int,
-        help="With --upload-all: only process the first N articles.",
+        type=positive_int,
+        help="Only process the first N articles (for trial runs).",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    return args
 
 
 def log_settings(settings: Settings) -> None:
@@ -74,37 +82,44 @@ def scrape(settings: Settings) -> int:
 
 
 def upload_all(settings: Settings, limit: int | None) -> int:
-    """Upload articles to the store (already-uploaded unchanged ones are skipped)."""
+    """Scrape, convert, sync and report. Always writes last_run.json. Returns the exit code."""
     started = utcnow()
-    articles = fetch_articles(settings)
-    if limit is not None:
-        articles = articles[:limit]
-    client = genai.Client(api_key=settings.gemini_api_key)
-    store = GeminiStore(
-        client,
-        get_or_create_store(client, settings.store_display_name),
-        settings.chunk_tokens,
-        settings.chunk_overlap,
-    )
-    counts = sync(
-        articles,
-        store,
-        Path(settings.out_dir),
-        settings.help_center_url,
-        (settings.chunk_tokens, settings.chunk_overlap),
-    )
-    log.info("Files uploaded: %d", counts.added + counts.updated)
-    log.info("Chunks (estimate): %d", counts.chunks_estimate)
-    report = build_report(started, utcnow(), len(articles), counts, counts.chunks_estimate)
-    write_last_run(report)
+    report_path = Path(settings.output_dir) / "last_run.json"
+    articles: list = []
+    counts = None
+    error = None
+    try:
+        articles = fetch_articles(settings)
+        if limit is not None:
+            articles = articles[:limit]
+        client = genai.Client(api_key=settings.gemini_api_key)
+        store = GeminiStore(
+            client,
+            get_or_create_store(client, settings.store_display_name),
+            settings.chunk_tokens,
+            settings.chunk_overlap,
+        )
+        counts = sync(
+            articles,
+            store,
+            Path(settings.out_dir),
+            settings.help_center_url,
+            (settings.chunk_tokens, settings.chunk_overlap),
+        )
+    except Exception as exc:  # the report must be written whatever went wrong
+        log.exception("Run failed")
+        error = f"{type(exc).__name__}: {exc}"
+    chunks = counts.chunks_estimate if counts else 0
+    report = build_report(started, utcnow(), len(articles), counts, chunks, error)
+    write_last_run(report, report_path)
     log_summary(report)
-    return 1 if counts.failed else 0
+    return 0 if report.status == "ok" else 1
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    setup_logging()
     settings = load_settings()
+    setup_logging(log_file=Path(settings.output_dir) / "last_run.log")
     log_settings(settings)
     if args.scrape_only:
         try:
@@ -116,14 +131,10 @@ def main(argv: list[str] | None = None) -> int:
     if not settings.has_api_key and not args.dry_run:
         log.error("GEMINI_API_KEY is missing. Set it in the environment or .env.")
         return 1
-    if args.upload_all and not args.dry_run:
-        try:
-            return upload_all(settings, args.limit)
-        except ZendeskError as exc:
-            log.error("%s", exc)
-            return 1
-    log.info("Setup OK (dry_run=%s)", args.dry_run)
-    return 0
+    if args.dry_run:
+        log.info("Setup OK (dry_run=True)")
+        return 0
+    return upload_all(settings, args.limit)
 
 
 if __name__ == "__main__":
