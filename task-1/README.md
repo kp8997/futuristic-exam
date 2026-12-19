@@ -1,6 +1,6 @@
 # OptiBot knowledge-base sync
 
-A job that scrapes the OptiSigns help center (Zendesk API) into one Markdown file per article and keeps a Google Gemini File Search store in sync with them. `ask.py` then answers questions from that store and cites the article URLs.
+A job that scrapes the OptiSigns help center (Zendesk API) into one Markdown file per article and keeps a Google Gemini File Search store in sync with them. `ask.py` then answers questions from that store and cites the article URLs. Relative links inside articles are turned into absolute support.optisigns.com links on purpose, because the Markdown files are read outside the help center.
 
 ## Setup
 ```bash
@@ -35,7 +35,7 @@ Pushes to `master` that touch `task-1/` run tests, then deploy over SSH to Khang
 
 (`DOMAIN` is a placeholder to replace with the real domain.)
 
-![Run screenshot](docs/screenshot.png)
+![OptiBot answering: How do I add a YouTube video?](docs/screenshot.png)
 
 ## Cut, and next
 - A failed article is retried only by the next daily run.
