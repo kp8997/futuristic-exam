@@ -18,7 +18,7 @@ fi
 # Host folder for last_run.json and last_run.log: OUTPUT_DIR from .env, else a default.
 # The file is read with grep, never sourced, so its contents are not executed.
 output_dir="$(grep -E '^OUTPUT_DIR=' "$env_file" | tail -n 1 | cut -d= -f2- | tr -d '"'"'" || true)"
-output_dir="${output_dir:-$HOME/optibot-output}"
+output_dir="${output_dir:-/var/lib/optibot}"
 case "$output_dir" in
   /*) ;;
   *) echo "ERROR: OUTPUT_DIR in $env_file must be an absolute path (got '$output_dir')." >&2; exit 1 ;;
@@ -28,7 +28,7 @@ echo "Building $image"
 docker build -t "$image" "$task_dir"
 
 # The container runs as uid 1000 and writes into this folder.
-mkdir -p "$output_dir"
+sudo mkdir -p "$output_dir"
 if [ "$(stat -c %u "$output_dir")" != "1000" ]; then
   sudo chown 1000:1000 "$output_dir"
 fi

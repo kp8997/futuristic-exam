@@ -19,7 +19,7 @@ python -m pytest -q                             # tests (no network)
 docker build -t optibot-kb:latest .
 docker run --rm --env-file .env -v "$PWD/out":/out -e OUTPUT_DIR=/out optibot-kb:latest
 ```
-`API_KEY` is accepted too, when `GEMINI_API_KEY` is empty (for example `docker run -e API_KEY=...`).
+No quotes around values - docker `--env-file` keeps them. `API_KEY` is accepted too, when `GEMINI_API_KEY` is empty (for example `docker run -e API_KEY=...`).
 `last_run.json` and `last_run.log` are written to `OUTPUT_DIR` (default: this folder). Exit code 0 means every article synced.
 
 ## Chunking

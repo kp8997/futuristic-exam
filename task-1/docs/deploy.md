@@ -39,7 +39,7 @@ The deploy does **not** run the full sync. Cron does, once a day.
    Make `.env` from the sample, or by hand with the same names:
    ```
    GEMINI_API_KEY=<paste your key>
-   OUTPUT_DIR=/home/ubuntu/optibot-output
+   OUTPUT_DIR=/var/lib/optibot
    ```
    `OUTPUT_DIR` must be an absolute path on the server. The container sees it
    as `/out`. Then `chmod 600 .env`. (After the first deploy,
@@ -60,12 +60,12 @@ The deploy does **not** run the full sync. Cron does, once a day.
 4. Do the first full sync by hand (about an hour on an empty store, under a minute when the store is already filled), so you can watch it:
    ```bash
    cd ~/futuristic-exam-deploy/task-1
-   docker run --rm --env-file .env -v "$OUTPUT_DIR":/out -e OUTPUT_DIR=/out optibot-kb:latest
+   docker run --rm --env-file .env -v /var/lib/optibot:/out -e OUTPUT_DIR=/out optibot-kb:latest
    echo $?
-   cat "$OUTPUT_DIR/last_run.json"
+   cat /var/lib/optibot/last_run.json
    ```
-   (Replace `$OUTPUT_DIR` with the path from your `.env`.) Exit code 0 means
-   every article was synced.
+   (If your `.env` sets a different `OUTPUT_DIR`, use that path instead of
+   `/var/lib/optibot`.) Exit code 0 means every article was synced.
 
    Note: the deploy's smoke test writes into a temporary folder that is removed
    afterwards, so `OUTPUT_DIR` (and the public files) only ever hold real runs.
@@ -73,18 +73,18 @@ The deploy does **not** run the full sync. Cron does, once a day.
 ## C. nginx (once)
 
 Add this inside the existing `server { ... }` block of your public domain, with
-`/home/ubuntu/optibot-output` replaced by your `OUTPUT_DIR`. It serves exactly
+`/var/lib/optibot` replaced by your `OUTPUT_DIR` if you changed it. It serves exactly
 two files, with no directory listing; every other path under `/futuristic/`
 returns 404.
 
 ```nginx
 location = /futuristic/last_run.json {
-    alias /home/ubuntu/optibot-output/last_run.json;
+    alias /var/lib/optibot/last_run.json;
     default_type application/json;
     autoindex off;
 }
 location = /futuristic/last_run.log {
-    alias /home/ubuntu/optibot-output/last_run.log;
+    alias /var/lib/optibot/last_run.log;
     default_type text/plain;
     autoindex off;
 }
@@ -99,9 +99,9 @@ sudo nginx -t && sudo systemctl reload nginx
 ```
 
 nginx needs to read the files and walk the path. The deploy script sets the
-output folder to mode 755, but `/home/ubuntu` itself may be 750 on newer Ubuntu;
-if you get a 403, run `chmod o+x /home/ubuntu` or point `OUTPUT_DIR` at
-`/var/lib/optibot` instead. The log never contains the API key, but read it once
-before making the server public.
+output folder to mode 755 and `/var/lib` is world-readable, so this should just
+work. If you still get a 403, run `namei -l /var/lib/optibot/last_run.json` and
+look for a folder that nginx's user cannot enter. The log never contains the API
+key, but read it once before making the server public.
 
 Check from outside: `curl -i https://etymologies.duckdns.org/futuristic/last_run.json`.
