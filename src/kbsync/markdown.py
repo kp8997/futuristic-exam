@@ -47,6 +47,19 @@ def _iframes_to_links(soup: BeautifulSoup, base_url: str) -> None:
         frame.replace_with(paragraph)
 
 
+def _callouts_to_blockquotes(soup: BeautifulSoup) -> None:
+    """Zendesk callout boxes are one-cell tables; turn them into blockquotes."""
+    for table in soup.find_all("table"):
+        if len(table.find_all("tr")) != 1:
+            continue
+        cells = table.find_all(["td", "th"])
+        if len(cells) != 1:
+            continue
+        quote = soup.new_tag("blockquote")
+        quote.extend(list(cells[0].contents))
+        table.replace_with(quote)
+
+
 def _collapse_blank_lines(text: str) -> str:
     text = re.sub(r"[ \t]+\n", "\n", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
@@ -62,6 +75,7 @@ def to_markdown(article: Article, base_url: str | None = None) -> str:
     soup = BeautifulSoup(article.body, "html.parser")
     _remove_noise(soup)
     _iframes_to_links(soup, base)
+    _callouts_to_blockquotes(soup)
     _absolutize_links(soup, base)
     body = markdownify(str(soup), heading_style="ATX")
     header = f"# {article.title}\n\nArticle URL: {article.html_url}"

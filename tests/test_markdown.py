@@ -74,3 +74,16 @@ def test_filename_format():
 def test_in_page_anchor_is_left_alone():
     md = to_markdown(make('<a href="#setup">Setup</a>'), BASE)
     assert "[Setup](#setup)" in md
+
+
+def test_one_cell_table_becomes_blockquote():
+    html = "<table><tbody><tr><td><strong>NOTE:</strong> Be careful.</td></tr></tbody></table>"
+    md = to_markdown(make(html), BASE)
+    assert "> **NOTE:** Be careful." in md
+    assert "|" not in md
+
+
+def test_real_table_is_kept():
+    html = "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"
+    md = to_markdown(make(html), BASE)
+    assert "| A | B |" in md
