@@ -37,7 +37,8 @@ def _get(name: str, default: str) -> str:
 def load_settings() -> Settings:
     load_dotenv()
     return Settings(
-        gemini_api_key=os.environ.get("GEMINI_API_KEY", ""),
+        # API_KEY is accepted as an alternative name when GEMINI_API_KEY is empty or unset.
+        gemini_api_key=_get("GEMINI_API_KEY", os.environ.get("API_KEY", "")),
         help_center_url=_get("HELP_CENTER_URL", "https://support.optisigns.com"),
         locale=_get("LOCALE", "en-us"),
         store_display_name=_get("STORE_DISPLAY_NAME", "optibot-kb"),
