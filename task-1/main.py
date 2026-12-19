@@ -110,6 +110,9 @@ def upload_all(settings: Settings, limit: int | None) -> int:
         log.exception("Run failed")
         error = f"{type(exc).__name__}: {exc}"
     chunks = counts.chunks_estimate if counts else 0
+    if counts:
+        log.info("Files uploaded: %d", counts.added + counts.updated)
+        log.info("Chunks (estimate): %d", chunks)
     report = build_report(started, utcnow(), len(articles), counts, chunks, error)
     write_last_run(report, report_path)
     log_summary(report)
