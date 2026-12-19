@@ -30,10 +30,8 @@ The SHA-256 of each article's Markdown is stored as document metadata (with `art
 
 ## Daily job
 Pushes to `master` that touch `task-1/` run tests, then deploy over SSH to Khang's own server (`.github/workflows/deploy.yml`, steps in [docs/deploy.md](docs/deploy.md)). Cron on the server runs the container at 02:00 Asia/Ho_Chi_Minh. The latest run is public:
-- https://**DOMAIN**/futuristic/last_run.json
-- https://**DOMAIN**/futuristic/last_run.log
-
-(`DOMAIN` is a placeholder to replace with the real domain.)
+- https://etymologies.duckdns.org/futuristic/last_run.json
+- https://etymologies.duckdns.org/futuristic/last_run.log
 
 ![OptiBot answering: How do I add a YouTube video?](docs/screenshot.png)
 

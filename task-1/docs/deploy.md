@@ -57,7 +57,7 @@ The deploy does **not** run the full sync. Cron does, once a day.
    It runs every day at 02:00 Asia/Ho_Chi_Minh. The block is kept at the end of
    the crontab because `CRON_TZ` applies to every line after it; do not add
    other jobs below it.
-4. Do the first full sync by hand (about an hour), so you can watch it:
+4. Do the first full sync by hand (about an hour on an empty store, under a minute when the store is already filled), so you can watch it:
    ```bash
    cd ~/futuristic-exam-deploy/task-1
    docker run --rm --env-file .env -v "$OUTPUT_DIR":/out -e OUTPUT_DIR=/out optibot-kb:latest
@@ -104,4 +104,4 @@ if you get a 403, run `chmod o+x /home/ubuntu` or point `OUTPUT_DIR` at
 `/var/lib/optibot` instead. The log never contains the API key, but read it once
 before making the server public.
 
-Check from outside: `curl -i https://<your-domain>/futuristic/last_run.json`.
+Check from outside: `curl -i https://etymologies.duckdns.org/futuristic/last_run.json`.
