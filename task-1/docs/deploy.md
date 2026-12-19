@@ -1,93 +1,91 @@
-# Deploying OptiBot sync to your server
+# Deploying OptiBot sync
 
-The job runs once a day from cron as a Docker container. GitHub Actions only
-tests the code and rebuilds the image (`optibot-kb:latest`) on the server. The
-daily run does not need GitHub.
+Every push to `master` that touches `task-1/**` runs the `deploy` workflow:
 
-Do these steps on the server, in order.
+1. **verify**: install requirements, `bash -n` on the deploy script, pytest.
+2. **deploy**: copy the committed files to the server over SSH (same pattern as
+   system-relay-agent), then run `task-1/deploy/deploy.sh` there. The script
+   builds the Docker image `optibot-kb:latest`, prepares the output folder,
+   smoke-tests with `--dry-run` and installs the daily cron entry.
 
-## 1. Install Docker
-Follow https://docs.docker.com/engine/install/ for your distribution, then check
-`docker run --rm hello-world`.
+The deploy does **not** run the full sync. Cron does, once a day.
 
-## 2. Create the env file (the only place the key lives)
-```bash
-sudo mkdir -p /etc/optibot
-sudo tee /etc/optibot/optibot.env >/dev/null <<'EOF'
-GEMINI_API_KEY=paste-your-key-here
-EOF
-sudo chown root:root /etc/optibot/optibot.env
-sudo chmod 600 /etc/optibot/optibot.env
-```
-Other settings (`STORE_DISPLAY_NAME`, `MODEL`, ...) are optional. Add them in the
-same file, one `NAME=value` per line, no quotes.
+## A. GitHub (once)
 
-## 3. Create the output directory
-The container runs as uid 1000 and writes `last_run.json` and `last_run.log` here.
-```bash
-sudo mkdir -p /var/lib/optibot
-sudo chown 1000:1000 /var/lib/optibot
-```
+1. Repository -> Settings -> Environments -> New environment, name it
+   `production`. Under "Deployment branches and tags" choose "Selected
+   branches and tags" and add `master`, so only master can use its secrets.
+2. In that environment add the secrets. You can reuse the same server and key
+   values as the system-relay-agent repo:
+   - `SERVER_IP` (required): the server's address.
+   - `SSH_PRIVATE_KEY` (required): the private key that can log in.
+   - `SERVER_USER` (optional, default `ubuntu`).
+   - `SERVER_PORT` (optional, default `22`).
 
-## 4. Install the GitHub Actions runner
-In GitHub: repository -> Settings -> Actions -> Runners -> New self-hosted runner
-(Linux). Run the commands it shows, as a normal user (not root). When
-`./config.sh` asks for labels, add `optibot`. Then install it as a service:
-```bash
-sudo ./svc.sh install
-sudo ./svc.sh start
-```
-Add the runner's user to the docker group so the workflow can build images, then
-restart the service:
-```bash
-sudo usermod -aG docker <runner-user>
-sudo ./svc.sh stop && sudo ./svc.sh start
-```
+   The deploy job fails early with a clear message if one of the required two is
+   empty. `GEMINI_API_KEY` is not a GitHub secret; see B2.
 
-## 5. Build the image once
-Either push a change under `task-1/` (the workflow builds it), or start the
-`deploy` workflow by hand from the Actions tab (Run workflow). Check with
-`docker images optibot-kb`.
+## B. Server (once, over SSH)
 
-## 6. Test one run by hand
-```bash
-docker run --rm --env-file /etc/optibot/optibot.env \
-  -v /var/lib/optibot:/out -e OUTPUT_DIR=/out optibot-kb:latest
-echo $?
-cat /var/lib/optibot/last_run.json
-```
-Exit code 0 means every article was synced. The first run uploads all articles
-(about an hour); later runs only upload what changed.
+1. Docker must be installed and the deploy user must be able to run it without
+   sudo (`docker ps` works). The user also needs passwordless `sudo` for one
+   `chown` (the default `ubuntu` user on Oracle Cloud has it).
+2. Create the env file. The workflow keeps this file on every deploy, and it is
+   never in the repo:
+   ```bash
+   mkdir -p ~/futuristic-exam-deploy/task-1
+   cd ~/futuristic-exam-deploy/task-1
+   ```
+   Make `.env` from the sample, or by hand with the same names:
+   ```
+   GEMINI_API_KEY=<paste your key>
+   OUTPUT_DIR=/home/ubuntu/optibot-output
+   ```
+   `OUTPUT_DIR` must be an absolute path on the server. The container sees it
+   as `/out`. Then `chmod 600 .env`. (After the first deploy,
+   `task-1/.env.sample` is in that folder too; you can `cp .env.sample .env`
+   and edit.)
+3. Push to master (or run the `deploy` workflow by hand from the Actions tab)
+   so the first deploy happens. It builds the image, creates `OUTPUT_DIR`
+   owned by uid 1000, and installs this crontab block, leaving your other
+   lines alone:
+   ```
+   # optibot-kb daily sync
+   CRON_TZ=Asia/Ho_Chi_Minh
+   0 2 * * * docker run --rm --env-file .../task-1/.env -v <OUTPUT_DIR>:/out -e OUTPUT_DIR=/out optibot-kb:latest >/dev/null 2>&1
+   ```
+   It runs every day at 02:00 Asia/Ho_Chi_Minh. The block is kept at the end of
+   the crontab because `CRON_TZ` applies to every line after it; do not add
+   other jobs below it.
+4. Do the first full sync by hand (about an hour), so you can watch it:
+   ```bash
+   cd ~/futuristic-exam-deploy/task-1
+   docker run --rm --env-file .env -v "$OUTPUT_DIR":/out -e OUTPUT_DIR=/out optibot-kb:latest
+   echo $?
+   cat "$OUTPUT_DIR/last_run.json"
+   ```
+   (Replace `$OUTPUT_DIR` with the path from your `.env`.) Exit code 0 means
+   every article was synced.
 
-## 7. Schedule it daily (cron, Asia/Ho_Chi_Minh)
-Use `CRON_TZ` so the time is fixed in Ho Chi Minh time whatever the server clock
-says (supported by cronie and Debian/Ubuntu cron; check `man 5 crontab`).
-`sudo tee /etc/cron.d/optibot`:
-```
-CRON_TZ=Asia/Ho_Chi_Minh
-0 2 * * * root docker run --rm --env-file /etc/optibot/optibot.env -v /var/lib/optibot:/out -e OUTPUT_DIR=/out optibot-kb:latest >/dev/null 2>&1
-```
-This runs every day at 02:00 Ho Chi Minh time. Output goes to
-`/var/lib/optibot/last_run.log`. Check the next morning with
-`cat /var/lib/optibot/last_run.json`.
+   Note: the deploy's smoke test overwrites `last_run.log` with its own few
+   lines. `last_run.json` is untouched, and the 02:00 run replaces the log
+   again.
 
-If your cron ignores `CRON_TZ`, use a systemd timer instead: set
-`OnCalendar=*-*-* 02:00:00 Asia/Ho_Chi_Minh` in a `.timer` that starts a oneshot
-`.service` running the same `docker run` command.
+## C. nginx (once)
 
-## 8. Serve the two files with nginx
-Add this inside your existing `server { ... }` block, then
-`sudo nginx -t && sudo systemctl reload nginx`. It serves exactly two files under
-`/futuristic/`, with no directory listing; every other path under `/futuristic/`
+Add this inside the existing `server { ... }` block of your public domain, with
+`/home/ubuntu/optibot-output` replaced by your `OUTPUT_DIR`. It serves exactly
+two files, with no directory listing; every other path under `/futuristic/`
 returns 404.
+
 ```nginx
 location = /futuristic/last_run.json {
-    alias /var/lib/optibot/last_run.json;
+    alias /home/ubuntu/optibot-output/last_run.json;
     default_type application/json;
     autoindex off;
 }
 location = /futuristic/last_run.log {
-    alias /var/lib/optibot/last_run.log;
+    alias /home/ubuntu/optibot-output/last_run.log;
     default_type text/plain;
     autoindex off;
 }
@@ -95,9 +93,16 @@ location /futuristic/ {
     return 404;
 }
 ```
-nginx must be able to read the files: `/var/lib/optibot` is owned by uid 1000, so
-run `sudo chmod 755 /var/lib/optibot` if nginx gets a 403. The log contains no
-secrets (the key is never logged), but check it once before making the server
-public.
 
-Check from outside: `curl -i https://<your-host>/futuristic/last_run.json`.
+Then:
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+nginx needs to read the files and walk the path. The deploy script sets the
+output folder to mode 755, but `/home/ubuntu` itself may be 750 on newer Ubuntu;
+if you get a 403, run `chmod o+x /home/ubuntu` or point `OUTPUT_DIR` at
+`/var/lib/optibot` instead. The log never contains the API key, but read it once
+before making the server public.
+
+Check from outside: `curl -i https://<your-domain>/futuristic/last_run.json`.

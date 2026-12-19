@@ -1,9 +1,11 @@
-# Test on every push to master that touches task-1/, then build the image on the
-# server itself. The server runs a self-hosted GitHub Actions runner, so no SSH
-# key or server address is ever stored in GitHub.
+# Verify the code, then ship it to the Oracle Cloud Ubuntu server over SSH.
+# Same shape as the system-relay-agent deploy: no runner on the server.
 #
-# The Gemini key is NOT a GitHub secret: it lives in /etc/optibot/optibot.env on
-# the server (see task-1/docs/deploy.md) and is passed to the container by cron.
+# Secrets (set on the `production` environment, names only here):
+#   SERVER_IP, SSH_PRIVATE_KEY   required
+#   SERVER_USER (default ubuntu), SERVER_PORT (default 22)   optional
+# The Gemini key is not a secret here: it lives in
+# ~/futuristic-exam-deploy/task-1/.env on the server (see task-1/docs/deploy.md).
 name: deploy
 
 on:
@@ -11,14 +13,14 @@ on:
     branches: [master]
     paths:
       - "task-1/**"
+      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: task-1
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,40 +28,71 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: task-1/requirements.txt
-      - run: pip install -r requirements.txt
-      - run: python -m pytest -q
+      - name: Install requirements
+        run: pip install -r task-1/requirements.txt
+      - name: Check the deploy script syntax
+        run: bash -n task-1/deploy/deploy.sh
+      - name: Run tests
+        working-directory: task-1
+        run: python -m pytest -q
 
   deploy:
-    needs: test
-    # Default: the runner installed on the server (label "optibot").
-    runs-on: [self-hosted, optibot]
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      SERVER_IP: ${{ secrets.SERVER_IP }}
+      SERVER_USER: ${{ secrets.SERVER_USER }}
+      SERVER_PORT: ${{ secrets.SERVER_PORT }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build the image on the server
-        run: docker build -t optibot-kb:latest task-1
-      - name: Remove dangling images
-        run: docker image prune -f
 
-# --- Alternative: GitHub-hosted runner + SSH --------------------------------
-# Use this if you do not want a runner on the server. Add three repository
-# secrets (names only here): DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY. Replace
-# the `deploy` job above with:
-#
-#   deploy:
-#     needs: test
-#     runs-on: ubuntu-latest
-#     steps:
-#       - uses: actions/checkout@v4
-#       - name: Install the SSH key
-#         run: |
-#           install -m 700 -d ~/.ssh
-#           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
-#           chmod 600 ~/.ssh/id_deploy
-#           ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
-#       - name: Build the image on the server
-#         run: |
-#           tar -C task-1 -czf - . | ssh -i ~/.ssh/id_deploy \
-#             "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-#             'rm -rf /tmp/optibot-build && mkdir /tmp/optibot-build && \
-#              tar -xzf - -C /tmp/optibot-build && \
-#              docker build -t optibot-kb:latest /tmp/optibot-build'
+      - name: Check required secrets
+        run: |
+          missing=0
+          for name in SERVER_IP SSH_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is empty or not set on the production environment."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Deploy over SSH
+        run: |
+          set -euo pipefail
+          user="${SERVER_USER:-ubuntu}"
+          port="${SERVER_PORT:-22}"
+          key_file="$(mktemp)"
+          trap 'rm -f "$key_file"' EXIT
+          chmod 600 "$key_file"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$key_file"
+          ssh_opts=(-i "$key_file" -p "$port" -o BatchMode=yes
+                    -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
+
+          # Send the committed files of this commit (no .env, no local junk).
+          git archive --format=tar.gz HEAD \
+            | ssh "${ssh_opts[@]}" "$user@$SERVER_IP" 'cat > "$HOME/futuristic-exam-deploy.tar.gz"'
+
+          ssh "${ssh_opts[@]}" "$user@$SERVER_IP" bash -s <<'REMOTE'
+          set -euo pipefail
+          deploy_dir="$HOME/futuristic-exam-deploy"
+          staging="$(mktemp -d)"
+          trap 'rm -rf "$staging"' EXIT
+          tar -xzf "$HOME/futuristic-exam-deploy.tar.gz" -C "$staging"
+          rm -f "$HOME/futuristic-exam-deploy.tar.gz"
+
+          # Replace the deployed files but keep the host-only .env.
+          mkdir -p "$deploy_dir/task-1"
+          find "$deploy_dir" -mindepth 1 \
+            ! -path "$deploy_dir/task-1" ! -path "$deploy_dir/task-1/.env" -delete
+          cp -a "$staging/." "$deploy_dir/"
+
+          bash "$deploy_dir/task-1/deploy/deploy.sh"
+          REMOTE

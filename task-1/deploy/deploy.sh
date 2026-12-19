@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Run on the server by the deploy workflow (also safe to run by hand).
+# Builds the image, prepares the output dir and installs the daily cron entry.
+# It does not run the full sync.
+set -euo pipefail
+
+task_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+env_file="$task_dir/.env"
+image="optibot-kb:latest"
+marker="# optibot-kb daily sync"
+
+if [ ! -f "$env_file" ]; then
+  echo "ERROR: $env_file does not exist." >&2
+  echo "Create it once: cp $task_dir/.env.sample $env_file, then fill in GEMINI_API_KEY." >&2
+  exit 1
+fi
+
+# Host folder for last_run.json and last_run.log: OUTPUT_DIR from .env, else a default.
+# The file is read with grep, never sourced, so its contents are not executed.
+output_dir="$(grep -E '^OUTPUT_DIR=' "$env_file" | tail -n 1 | cut -d= -f2- | tr -d '"'"'" || true)"
+output_dir="${output_dir:-$HOME/optibot-output}"
+case "$output_dir" in
+  /*) ;;
+  *) echo "ERROR: OUTPUT_DIR in $env_file must be an absolute path (got '$output_dir')." >&2; exit 1 ;;
+esac
+
+echo "Building $image"
+docker build -t "$image" "$task_dir"
+
+# The container runs as uid 1000 and writes into this folder.
+mkdir -p "$output_dir"
+if [ "$(stat -c %u "$output_dir")" != "1000" ]; then
+  sudo chown 1000:1000 "$output_dir"
+fi
+# nginx (www-data) must be able to read the two files.
+chmod 755 "$output_dir"
+
+# The container sees the folder as /out; -e after --env-file wins over OUTPUT_DIR in .env.
+run_args=(--rm --env-file "$env_file" -v "$output_dir:/out" -e OUTPUT_DIR=/out)
+
+echo "Smoke test (dry run, no network calls)"
+docker run "${run_args[@]}" "$image" python main.py --dry-run
+
+# Cron: drop our old lines, keep everything else, append ours at the end.
+# CRON_TZ only affects the lines after it, so other entries keep their own time zone.
+entry="0 2 * * * docker run ${run_args[*]} $image >/dev/null 2>&1"
+existing="$(crontab -l 2>/dev/null || true)"
+{
+  printf '%s\n' "$existing" | grep -v -e "$marker" -e '^CRON_TZ=Asia/Ho_Chi_Minh$' -e 'optibot-kb:latest' -e '^$' || true
+  echo "$marker"
+  echo "CRON_TZ=Asia/Ho_Chi_Minh"
+  echo "$entry"
+} | crontab -
+
+echo "Deployed. Daily sync at 02:00 Asia/Ho_Chi_Minh, output in $output_dir"
