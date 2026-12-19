@@ -81,6 +81,18 @@ def _callouts_to_blockquotes(soup: BeautifulSoup) -> None:
         table.replace_with(quote)
 
 
+def _promote_first_row_to_header(soup: BeautifulSoup) -> None:
+    """Tables with no <th> would get an empty Markdown header row; use row 1 instead."""
+    for table in soup.find_all("table"):
+        if table.find("th"):
+            continue
+        first_row = table.find("tr")
+        if first_row is None:
+            continue
+        for cell in first_row.find_all("td"):
+            cell.name = "th"
+
+
 def _collapse_blank_lines(text: str) -> str:
     text = re.sub(r"[ \t]+\n", "\n", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
@@ -97,6 +109,7 @@ def to_markdown(article: Article, base_url: str | None = None) -> str:
     _remove_noise(soup)
     _iframes_to_links(soup, base)
     _callouts_to_blockquotes(soup)
+    _promote_first_row_to_header(soup)
     _normalise_headings(soup)
     _absolutize_links(soup, base)
     body = markdownify(str(soup), heading_style="ATX")

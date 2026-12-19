@@ -107,3 +107,10 @@ def test_multi_row_single_column_table_becomes_blockquote():
     md = to_markdown(make(html), BASE)
     assert "> **TIP**" in md and "> Use a playlist." in md
     assert "| --- |" not in md
+
+
+def test_table_without_th_uses_first_row_as_header():
+    html = "<table><tr><td>Device</td><td>Path</td></tr><tr><td>USB</td><td>/mnt</td></tr></table>"
+    md = to_markdown(make(html), BASE)
+    assert "| Device | Path |\n| --- | --- |\n| USB | /mnt |" in md
+    assert "|  |" not in md
