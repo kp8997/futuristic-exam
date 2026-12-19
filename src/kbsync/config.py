@@ -1,0 +1,42 @@
+"""Settings loaded from environment variables (and a .env file if present)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+from dotenv import load_dotenv
+
+
+@dataclass(frozen=True)
+class Settings:
+    gemini_api_key: str
+    help_center_url: str
+    locale: str
+    store_display_name: str
+    out_dir: str
+    chunk_tokens: int
+    chunk_overlap: int
+    min_articles: int
+
+    @property
+    def has_api_key(self) -> bool:
+        return bool(self.gemini_api_key)
+
+
+def _get(name: str, default: str) -> str:
+    # An empty value (e.g. a bare "NAME=" line in .env) falls back to the default.
+    return os.environ.get(name) or default
+
+
+def load_settings() -> Settings:
+    load_dotenv()
+    return Settings(
+        gemini_api_key=os.environ.get("GEMINI_API_KEY", ""),
+        help_center_url=_get("HELP_CENTER_URL", "https://support.optisigns.com"),
+        locale=_get("LOCALE", "en-us"),
+        store_display_name=_get("STORE_DISPLAY_NAME", "optibot-kb"),
+        out_dir=_get("OUT_DIR", "articles"),
+        chunk_tokens=int(_get("CHUNK_TOKENS", "400")),
+        chunk_overlap=int(_get("CHUNK_OVERLAP", "40")),
+        min_articles=int(_get("MIN_ARTICLES", "30")),
+    )
