@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TypeVar
 
+import httpx2
 from google import genai
 from google.genai import errors, types
+
+from kbsync.sync import QuotaError
 
 log = logging.getLogger(__name__)
 
@@ -25,20 +29,59 @@ class StoreError(Exception):
     """An upload operation finished with an error."""
 
 
+MAX_SERVER_DELAY_S = 120.0
+DELAY_PATTERN = re.compile(r"(\d+(?:\.\d+)?)s")
+NETWORK_ERRORS = (ConnectionError, TimeoutError, httpx2.TransportError)
+
+
+def retry_reason(exc: Exception) -> str | None:
+    """Why this error is worth retrying (429, 5xx, network), or None if it is not."""
+    if isinstance(exc, errors.APIError):
+        if exc.code == 429:
+            return "429 rate limited"
+        if exc.code >= 500:
+            return f"{exc.code} server error"
+        return None
+    if isinstance(exc, NETWORK_ERRORS):
+        return f"network error ({type(exc).__name__})"
+    return None
+
+
+def server_delay(exc: Exception) -> float | None:
+    """The retryDelay the server put in the error body (e.g. "13s"), if any."""
+    details = getattr(exc, "details", None)
+    body = details.get("error", details) if isinstance(details, dict) else {}
+    for item in body.get("details") or []:
+        match = DELAY_PATTERN.fullmatch(str(item.get("retryDelay", ""))) if isinstance(item, dict) else None
+        if match:
+            return float(match.group(1))
+    return None
+
+
 def with_retry(
     call: Callable[[], T],
     what: str,
     sleep: Callable[[float], None] = time.sleep,
 ) -> T:
-    """Run call(); on HTTP 429 wait 2s, 4s, 8s... and try again, then give up."""
+    """Run call(); on 429, 5xx or a network error wait and try again, bounded.
+
+    The wait is the server's retryDelay when it gives one, else 2s, 4s, 8s...
+    A 429 that never clears raises QuotaError; other errors are re-raised as is.
+    """
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             return call()
-        except errors.ClientError as exc:
-            if exc.code != 429 or attempt == MAX_ATTEMPTS:
+        except Exception as exc:
+            reason = retry_reason(exc)
+            if reason is None:
                 raise
-            delay = BASE_DELAY_S * 2 ** (attempt - 1)
-            log.warning("429 rate limited on %s, retry %d in %.0fs", what, attempt, delay)
+            if attempt == MAX_ATTEMPTS:
+                if reason.startswith("429"):
+                    raise QuotaError(f"{what}: still {reason} after {attempt} attempts") from exc
+                raise
+            delay = server_delay(exc) or BASE_DELAY_S * 2 ** (attempt - 1)
+            delay = min(delay, MAX_SERVER_DELAY_S)
+            log.warning("%s on %s, retry %d in %.0fs", reason, what, attempt, delay)
             sleep(delay)
     raise AssertionError("unreachable")
 

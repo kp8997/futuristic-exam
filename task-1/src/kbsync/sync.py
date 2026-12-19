@@ -14,6 +14,10 @@ from kbsync.zendesk import Article
 log = logging.getLogger(__name__)
 
 
+class QuotaError(Exception):
+    """The API kept answering 429 (rate limit or quota) after all retries."""
+
+
 class Store(Protocol):
     """What sync needs from a document store (real Gemini store or a fake)."""
 

@@ -9,6 +9,7 @@ from google.genai import errors, types
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from kbsync.store import GeminiStore, StoreError, with_retry  # noqa: E402
+from kbsync.sync import QuotaError  # noqa: E402
 
 
 def rate_limit_error() -> errors.ClientError:
@@ -30,12 +31,52 @@ def test_retry_waits_then_succeeds(caplog):
     assert "429" in caplog.text
 
 
-def test_retry_gives_up_after_max_attempts():
+def test_persistent_429_becomes_quota_error():
     def always() -> None:
         raise rate_limit_error()
 
-    with pytest.raises(errors.ClientError):
+    with pytest.raises(QuotaError):
         with_retry(always, "thing", lambda _: None)
+
+
+def test_server_retry_delay_is_honoured():
+    body = {"error": {"message": "quota", "details": [
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "13s"}]}}
+    calls = {"n": 0}
+    waits: list[float] = []
+
+    def flaky() -> str:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise errors.ClientError(429, body)
+        return "ok"
+
+    assert with_retry(flaky, "thing", waits.append) == "ok"
+    assert waits == [13.0]
+
+
+def test_server_errors_are_retried_then_reraised_as_is():
+    calls = {"n": 0}
+
+    def down() -> None:
+        calls["n"] += 1
+        raise errors.ServerError(503, {"error": {"message": "unavailable", "status": "UNAVAILABLE"}})
+
+    with pytest.raises(errors.ServerError):
+        with_retry(down, "thing", lambda _: None)
+    assert calls["n"] == 6
+
+
+def test_network_errors_are_retried():
+    calls = {"n": 0}
+
+    def flaky() -> str:
+        calls["n"] += 1
+        if calls["n"] < 2:
+            raise ConnectionError("reset")
+        return "ok"
+
+    assert with_retry(flaky, "thing", lambda _: None) == "ok"
 
 
 def test_other_errors_are_not_retried():
