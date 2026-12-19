@@ -2,7 +2,7 @@
 
 One requirement per scene. The scenes are numbered in the order you record them; record them in this order, in one take or one scene at a time. Times are targets and add up to about 3 minutes.
 
-**Where each scene runs:** laptop (1, 2, 3, 8), server over SSH (4, 5), browser (6, 7). Open the SSH session once for scene 4 and keep it for scene 5. Laptop commands run from `task-1/` with the venv active.
+**Where each scene runs:** laptop (1, 2, 3, 8), server over SSH (4, 7), browser (5, 6). Open the SSH session in scene 4 and keep it open while you do scenes 5 and 6 in the browser; scene 7 returns to it. Laptop commands run from `task-1/` with the venv active.
 
 | # | Time | Requirement | Where |
 |---|------|-------------|-------|
@@ -10,9 +10,9 @@ One requirement per scene. The scenes are numbered in the order you record them;
 | 2 | 0:25-1:00 | Upload log with counts, then second run skips | laptop |
 | 3 | 1:00-1:30 | Answer with citation | laptop |
 | 4 | 1:30-1:55 | Daily job in Docker on the server | SSH |
-| 5 | 1:55-2:10 | Daily cron entry | SSH (same session) |
-| 6 | 2:10-2:30 | Public run record | browser |
-| 7 | 2:30-2:50 | GitHub Actions deploy | browser |
+| 5 | 1:55-2:15 | GitHub Actions deploy | browser |
+| 6 | 2:15-2:35 | Public run record | browser |
+| 7 | 2:35-2:50 | Daily cron entry | SSH (same session as scene 4) |
 | 8 | 2:50-3:05 | Tests pass | laptop |
 
 ## 1. Scrape output (0:25)
@@ -53,25 +53,25 @@ ssh <user>@<server>
 cd ~/futuristic-exam-deploy/task-1
 docker run --rm --env-file .env -v /var/lib/optibot:/out -e OUTPUT_DIR=/out optibot-kb:latest; echo $?
 ```
-On screen: the log ending with `added=0 updated=0 skipped=399 failed=0` (about 20 seconds), then `0`. Say that this also refreshes the public record shown in scene 6. Do not run `cat .env`.
+On screen: the log ending with `added=0 updated=0 skipped=399 failed=0` (about 20 seconds), then `0`. Say that this also refreshes the public record shown in scene 6. Leave this SSH session open. Do not run `cat .env`.
 
-## 5. Daily cron entry (0:15)
-Say: "A daily cron entry runs the container at 02:00 Ho Chi Minh time."
-In the same SSH session:
-```bash
-crontab -l | tail -4
-```
-On screen: `# optibot-kb daily sync`, `CRON_TZ=Asia/Ho_Chi_Minh`, and `0 2 * * * docker run --rm --env-file ... optibot-kb:latest`. The key is not in this line. Then `exit`.
+## 5. GitHub Actions deploy (0:20)
+Say: "Pushing to master runs the tests and deploys to my own server over SSH."
+Browser: repository -> Actions -> the latest green `deploy` run.
+On screen: green `verify` job (pytest) and green `deploy` job (environment `production`); open "Deploy over SSH" and scroll to `Deployed. Daily sync at 02:00 Asia/Ho_Chi_Minh, output in /var/lib/optibot`.
 
 ## 6. Public run record (0:20)
 Say: "The last run is public, so anyone can check it."
 Browser: `https://etymologies.duckdns.org/futuristic/last_run.json`, then `https://etymologies.duckdns.org/futuristic/last_run.log`.
 On screen: JSON with `status: "ok"`, `skipped: 399` and a timestamp from scene 4, then the readable log. Try `https://etymologies.duckdns.org/futuristic/` to show 404.
 
-## 7. GitHub Actions deploy (0:20)
-Say: "Pushing to master runs the tests and deploys to my own server over SSH."
-Browser: repository -> Actions -> the latest green `deploy` run.
-On screen: green `verify` job (pytest) and green `deploy` job (environment `production`); open "Deploy over SSH" and scroll to `Deployed. Daily sync at 02:00 Asia/Ho_Chi_Minh, output in /var/lib/optibot`.
+## 7. Daily cron entry (0:15)
+Say: "A daily cron entry runs the container at 02:00 Ho Chi Minh time."
+Switch back to the SSH session from scene 4 (keep it open through scenes 5 and 6):
+```bash
+crontab -l | tail -4
+```
+On screen: `# optibot-kb daily sync`, `CRON_TZ=Asia/Ho_Chi_Minh`, and `0 2 * * * docker run --rm --env-file ... optibot-kb:latest`. The key is not in this line. Then `exit`.
 
 ## 8. Tests (0:15)
 Say: "The tests need no network."
