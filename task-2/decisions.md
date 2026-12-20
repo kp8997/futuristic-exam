@@ -25,10 +25,15 @@ Plan by Khang Phan. AI assisted with research, structure and review under Khang'
 
 **If the team halves:** the backend developer also takes the player, the first release ships one player platform, the portal and backend go first, and the dates move out.
 
-**Comparison:** [KHANG: keep a one-page comparison of the same plan with 2 full-stack developers using AI?]
+## 3. Platforms
 
-## 3. Platforms (how much of the screen side, which platforms)
-[KHANG: how much of the screen side is built, and for which platforms?]
+**Decision:** the first release ships one web player that runs in a browser in full-screen kiosk mode. The next release wraps the same player in a thin Android app.
+
+**Why web first:** the customers in this slice are shops and kiosks in malls. Those screens are usually a PC, a mini PC or a smart TV that can run a modern browser in kiosk mode, so one web player covers most of them with one codebase. It is the fastest way to prove the full flow from upload to a playing screen, and it suits a team led by a frontend developer.
+
+**What the web player must handle:** caching content in the browser so it keeps playing when the internet drops; muted autoplay for video, which browsers allow; starting automatically, which comes from the device's kiosk-mode setting rather than from the player; and keeping time correct for schedules.
+
+**Known limits, and the plan for them:** browsers cap how much video can be stored offline, and some TV browsers are weak. The next release puts the same player inside a thin Android app (a WebView) for the cheap Android boxes common in signage. That adds starting on power-up and more storage without a second player codebase. Other platforms (Windows app, Raspberry Pi, Tizen, webOS) come after, based on customer demand.
 
 ## 4. Depth of each part in the first release
 - Assets: [KHANG]
