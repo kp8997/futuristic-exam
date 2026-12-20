@@ -28,7 +28,7 @@ Plan by Khang Phan. AI assisted with research, structure and review under Khang'
 [KHANG: estimate for each part and why; the unit; the buffer.]
 
 ## 8. Trial account email
-[KHANG: email used for the trial account]
+Trial account: Khang has an OptiSigns trial account (created 19 Dec). The email is given to OptiSigns in the hand-in document only, not in this public repo.
 
 ## Not in the test
 Plan tier was dropped because the test doesn't ask for it. The brief only says that upload size and storage limits depend on the plan.
