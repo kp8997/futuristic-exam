@@ -29,7 +29,7 @@ Each file is uploaded with 400-token chunks and 40 tokens of overlap (`CHUNK_TOK
 The SHA-256 of each article's Markdown is stored as document metadata (with `article_id` and `url`). Each run compares it with the store: **added** (new article), **updated** (hash changed: new copy uploaded, old one deleted), **skipped** (same hash) or **failed** (recorded, the run goes on). If an article has several documents, the newest is kept and the older ones are deleted. The run stops early after 5 consecutive quota (429) failures. Status is `ok`, `partial` (some failed) or `error`.
 
 ## Daily job
-Pushes to `master` that touch `task-1/` run tests, then deploy over SSH to Khang's own server (`.github/workflows/deploy.yml`, steps in [docs/deploy.md](docs/deploy.md)). Cron on the server runs the container at 02:00 Asia/Ho_Chi_Minh. The latest run is public:
+Pushes to `master` that touch `task-1/` run tests, then deploy over SSH to Khang's own server (`.github/workflows/deploy.yml`, steps in [docs/deploy.md](docs/deploy.md)). Cron on the server runs the container daily at 19:00 UTC (02:00 Asia/Ho_Chi_Minh). The latest run is public:
 - https://etymologies.duckdns.org/futuristic/last_run.json
 - https://etymologies.duckdns.org/futuristic/last_run.log
 

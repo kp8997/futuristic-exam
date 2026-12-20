@@ -47,14 +47,15 @@ docker run --rm --env-file "$env_file" -v "$smoke_dir:/out" -e OUTPUT_DIR=/out \
   "$image" python main.py --dry-run
 
 # Cron: drop our old lines, keep everything else, append ours at the end.
-# CRON_TZ only affects the lines after it, so other entries keep their own time zone.
-entry="0 2 * * * docker run ${run_args[*]} $image >/dev/null 2>&1"
+# Ubuntu's cron ignores CRON_TZ and the server clock is UTC, so the time is written in UTC:
+# 19:00 UTC = 02:00 Asia/Ho_Chi_Minh (Vietnam has no daylight saving, so it never shifts).
+# The grep still removes a CRON_TZ line left by an older deploy.
+entry="0 19 * * * docker run ${run_args[*]} $image >/dev/null 2>&1"
 existing="$(crontab -l 2>/dev/null || true)"
 {
   printf '%s\n' "$existing" | grep -v -e "$marker" -e '^CRON_TZ=Asia/Ho_Chi_Minh$' -e 'optibot-kb:latest' -e '^$' || true
   echo "$marker"
-  echo "CRON_TZ=Asia/Ho_Chi_Minh"
   echo "$entry"
 } | crontab -
 
-echo "Deployed. Daily sync at 02:00 Asia/Ho_Chi_Minh, output in $output_dir"
+echo "Deployed. Daily sync at 19:00 UTC (02:00 Asia/Ho_Chi_Minh), output in $output_dir"

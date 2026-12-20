@@ -58,7 +58,7 @@ On screen: the log ending with `added=0 updated=0 skipped=399 failed=0` (about 2
 ## 5. GitHub Actions deploy (0:20)
 Say: "Pushing to master runs the tests and deploys to my own server over SSH."
 Browser: repository -> Actions -> the latest green `deploy` run.
-On screen: green `verify` job (pytest) and green `deploy` job (environment `production`); open "Deploy over SSH" and scroll to `Deployed. Daily sync at 02:00 Asia/Ho_Chi_Minh, output in /var/lib/optibot`.
+On screen: green `verify` job (pytest) and green `deploy` job (environment `production`); open "Deploy over SSH" and scroll to `Deployed. Daily sync at 19:00 UTC (02:00 Asia/Ho_Chi_Minh), output in /var/lib/optibot`.
 
 ## 6. Public run record (0:20)
 Say: "The last run is public, so anyone can check it."
@@ -66,12 +66,12 @@ Browser: `https://etymologies.duckdns.org/futuristic/last_run.json`, then `https
 On screen: JSON with `status: "ok"`, `skipped: 399` and a timestamp from scene 4, then the readable log. Try `https://etymologies.duckdns.org/futuristic/` to show 404.
 
 ## 7. Daily cron entry (0:15)
-Say: "A daily cron entry runs the container at 02:00 Ho Chi Minh time."
+Say: "A daily cron entry runs the container at 02:00 Ho Chi Minh time, which is 19:00 UTC on the server."
 Switch back to the SSH session from scene 4 (keep it open through scenes 5 and 6):
 ```bash
-crontab -l | tail -4
+crontab -l | tail -2
 ```
-On screen: `# optibot-kb daily sync`, `CRON_TZ=Asia/Ho_Chi_Minh`, and `0 2 * * * docker run --rm --env-file ... optibot-kb:latest`. The key is not in this line. Then `exit`.
+On screen: `# optibot-kb daily sync` and `0 19 * * * docker run --rm --env-file ... optibot-kb:latest`. The key is not in this line. Then `exit`.
 
 ## 8. Tests (0:15)
 Say: "The tests need no network."

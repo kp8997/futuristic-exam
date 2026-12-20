@@ -51,12 +51,11 @@ The deploy does **not** run the full sync. Cron does, once a day.
    lines alone:
    ```
    # optibot-kb daily sync
-   CRON_TZ=Asia/Ho_Chi_Minh
-   0 2 * * * docker run --rm --env-file .../task-1/.env -v <OUTPUT_DIR>:/out -e OUTPUT_DIR=/out optibot-kb:latest >/dev/null 2>&1
+   0 19 * * * docker run --rm --env-file .../task-1/.env -v <OUTPUT_DIR>:/out -e OUTPUT_DIR=/out optibot-kb:latest >/dev/null 2>&1
    ```
-   It runs every day at 02:00 Asia/Ho_Chi_Minh. The block is kept at the end of
-   the crontab because `CRON_TZ` applies to every line after it; do not add
-   other jobs below it.
+   It runs every day at 19:00 UTC, which is 02:00 Asia/Ho_Chi_Minh. The time is
+   written in UTC because Ubuntu's cron ignores `CRON_TZ` and the server clock
+   is UTC; Vietnam has no daylight saving, so the two never drift apart.
 4. Do the first full sync by hand (about an hour on an empty store, under a minute when the store is already filled), so you can watch it:
    ```bash
    cd ~/futuristic-exam-deploy/task-1
