@@ -2,6 +2,8 @@
 
 A job that scrapes the OptiSigns help center (Zendesk API) into one Markdown file per article and keeps a Google Gemini File Search store in sync with them. `ask.py` then answers questions from that store and cites the article URLs. Relative links inside articles are turned into absolute support.optisigns.com links on purpose, because the Markdown files are read outside the help center.
 
+Demo video: https://drive.google.com/drive/folders/1h4vVgUvA_kL41b-ZwK-6Fe5grsK3C4SV
+
 ## Setup
 ```bash
 cp .env.sample .env        # fill in GEMINI_API_KEY; the other settings have defaults
