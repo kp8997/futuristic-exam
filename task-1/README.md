@@ -35,6 +35,8 @@ Pushes to `master` that touch `task-1/` run tests, then deploy over SSH to Khang
 - https://etymologies.duckdns.org/futuristic/last_run.json
 - https://etymologies.duckdns.org/futuristic/last_run.log
 
+All times in `last_run.json` and `last_run.log` are UTC (the `+00:00` suffix), not Vietnam time; add 7 hours for Asia/Ho_Chi_Minh. For example, `19:00 UTC` on 20 Dec is 02:00 on 21 Dec in Vietnam.
+
 ![OptiBot answering: How do I add a YouTube video?](docs/screenshot.png)
 
 ## Cut, and next
