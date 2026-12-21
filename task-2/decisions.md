@@ -54,8 +54,16 @@ Plan by Khang Phan. AI assisted with research, structure and review under Khang'
 
 **Release 2 order:** decided by what customers ask for most after release 1.
 
-## 5. What we'd build (the parts of the system)
-[KHANG: what are the parts of the system?]
+## 5. What we'd build
+
+1. **Portal:** the web app (React and TypeScript) where users upload files, build playlists and schedules, and pair and manage screens.
+2. **API:** accounts, assets, playlists, schedules and screens.
+3. **File storage and processing:** uploads go straight from the browser to cloud storage, so large videos never pass through the API. The system then makes thumbnails for the library, converts video to MP4 (H.264), the format OptiSigns recommends and cheap Android and Fire TV devices play reliably, and turns each page of a PDF (and of Word or PowerPoint files, via PDF) into an image. The player then only ever shows images and videos, page timing is exact, and files cache well for offline play.
+4. **Schedule resolver:** works out what each screen should play now and over the next 24 hours, in the screen's own time zone, and publishes that as the screen's play list.
+5. **Pairing and screen registry:** a new player shows a short, expiring code; the owner types it into the portal (like linking a smart TV to YouTube); the server links the device to the account and gives the player a private key it uses from then on. Each screen has a record: name, folder, what is assigned, time zone, device details and last seen. A heartbeat about once a minute drives the online or offline status.
+6. **Update delivery:** each player checks for a new play list every 30 to 60 seconds and downloads files from a CDN.
+7. **Web player:** full screen in a kiosk browser; caches files for offline play; loops playlists with per-item durations; follows the schedule; sends the heartbeat.
+8. **Ops:** automated tests and deploys, a staging environment, and monitoring.
 
 ## 6. Order, and why
 [KHANG: in what order are the parts built, and why?]
