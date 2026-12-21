@@ -66,10 +66,35 @@ Plan by Khang Phan. AI assisted with research, structure and review under Khang'
 8. **Ops:** automated tests and deploys, a staging environment, and monitoring.
 
 ## 6. Order, and why
-[KHANG: in what order are the parts built, and why?]
 
-## 7. How long each part takes, and why; unit and buffer
-[KHANG: estimate for each part and why; the unit; the buffer.]
+| Milestone | What works at the end |
+|---|---|
+| M0 Foundations | API and play-list formats agreed; sign-in; deploys; empty portal and player |
+| M1 First file on screen | Upload a file, pair a screen, assign the file, and it plays |
+| M2 Playlists | Build a playlist with order and per-item durations; it loops and keeps playing offline |
+| M3 Schedules | Calendar events, including daily and weekly repeats, switch content at the right local time; default content when nothing is scheduled |
+| M4 Polish and release | Search, folders, safe delete, screen pages, PDF and Office documents, testing on real screens; release 1 |
+
+**Why this order:** M1 runs through every part with the smallest feature, so the riskiest piece, the player on a real screen, is proven by week 3 rather than at the end. Each later milestone adds one idea on top of a flow that already works. Schedules come after playlists because a schedule plays playlists.
+
+## 7. How long, and why
+
+Unit: weeks for the three-person team working in parallel. Buffer: 20%.
+
+| Milestone | Weeks | Why |
+|---|---|---|
+| M0 | 1 | Setup and agreeing formats; AI speeds this up the most |
+| M1 | 2 | Upload pipeline, video conversion, pairing and the player all meet for the first time |
+| M2 | 2 | The playlist builder is quick; offline storage in the browser is the slow part |
+| M3 | 3 | The calendar is the hardest portal screen; time zones, repeats and overlaps are easy to get wrong; the player must switch on time even offline |
+| M4 | 2 | Testing on real screens always finds player bugs a laptop does not show |
+| Subtotal | 10 | |
+| Buffer (20%) | 2 | Mostly for the player and video processing |
+| **Release 1** | **12 weeks (about 3 months)** | |
+
+Release 2 (Android app wrapper plus the release 2 features): about 6 weeks, re-estimated after release 1 with real numbers.
+
+**Where the time goes:** where the player meets the real world: time zones, offline play and real devices. Portal screens and API code are fast with AI, which is why the buffer is mostly for the player. Nothing is cut from release 1.
 
 ## 8. Trial account email
 Trial account: Khang has an OptiSigns trial account (created 19 Dec). The email is given to OptiSigns in the hand-in document only, not in this public repo.
