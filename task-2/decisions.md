@@ -35,11 +35,24 @@ Plan by Khang Phan. AI assisted with research, structure and review under Khang'
 
 **Known limits, and the plan for them:** browsers cap how much video can be stored offline, and some TV browsers are weak. The next release puts the same player inside a thin Android app (a WebView) for the cheap Android boxes common in signage. That adds starting on power-up and more storage without a second player codebase. Other platforms (Windows app, Raspberry Pi, Tizen, webOS) come after, based on customer demand.
 
-## 4. Depth of each part in the first release
-- Assets: [KHANG]
-- Playlists: [KHANG]
-- Schedules: [KHANG]
-- Screens: [KHANG]
+## 4. Depth of each part
+
+**Decision:** release 1 is a thin vertical slice: the full path from a file upload to that file playing on a paired screen, with each part doing only its core job. Release 2 adds improvements and the remaining features.
+
+| Part | Release 1 | Release 2 |
+|---|---|---|
+| Assets | Upload images, videos and PDFs; preview; search; folders; delete, with a warning when a playlist, schedule or screen uses the file | Replace, duplicate, download, Live/Expire dates, other file settings |
+| Playlists | Create; add files; set the order and each item's duration; loop | Nested playlists, shuffle, other playlist settings |
+| Schedules | Calendar; events that play a file or playlist between a start and end time; daily or weekly repeat; default content when nothing is scheduled | Folders, more repeat options, other schedule settings |
+| Screens | Pair by code; assign a file, playlist or schedule; online or offline status; rename; folders; offline playback of cached content | Screen settings such as rotation and volume, remote restart, screenshots |
+
+**Why this line:** nothing in release 2 is needed for a shop's file to play on schedule. Building one thin path first proves early that the portal, backend and player work together, and brings the riskiest part, the player on a real screen, to the start rather than the end.
+
+**Two items kept in release 1 on purpose:** offline playback, because a sign that goes black when the Wi-Fi drops fails the customer; and a safe delete, because removing a file that is in use must not break what a screen shows.
+
+**Inside release 1:** small milestones, each ending in something that can be demoed: one file plays on a paired screen, then playlists, then schedules, then polish.
+
+**Release 2 order:** decided by what customers ask for most after release 1.
 
 ## 5. What we'd build (the parts of the system)
 [KHANG: what are the parts of the system?]
