@@ -257,5 +257,3 @@ Screens (about 30 min)
 22. Unpair from the portal while the player is running: what does the player show? What happens to its history and its assignments?
 23. Push Now vs Schedule vs Temporarily: confirm the revert and cancel behaviour, and what happens to a scheduled change if the screen is offline at go-live time.
 24. Screens folders: create one, move a screen into it, check that content assignment is unaffected.
-
-Not decided by the articles (not for the trial; for Khang to decide whether they are in or out of Brief A's scope): Operational Schedules (power on/off), Split Screen, apps/templates/feeds as playlist items, content tags, Trash, folder permissions and sharing. [KHANG: which of these are in scope for the plan?]

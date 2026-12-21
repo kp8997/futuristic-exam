@@ -53,7 +53,7 @@ Summarised from the OptiSigns help center. Each line links to its article.
 - Players download files, so playback continues offline; changes made meanwhile arrive on reconnect. Live content such as YouTube is skipped. [Offline](https://support.optisigns.com/hc/en-us/articles/360016376793-What-happen-if-internet-connection-is-lost)
 - The portal marks a screen offline after 10 minutes without contact. [Offline status](https://support.optisigns.com/hc/en-us/articles/360016484473-Why-Does-My-Screen-Show-as-Offline-on-the-Web-Portal)
 
-[KHANG: trial findings and screenshots]
+**From our trial (21 Dec 2026):** pairing, upload, playlists, schedules, safe delete and offline play all work as described above. Details and screenshots are in [findings.md](findings.md).
 
 ## 3. What we'd build
 
