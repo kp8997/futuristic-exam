@@ -28,6 +28,7 @@ Trial by Khang Phan on 21 Dec 2026, on a trial account, with the OptiSigns web p
 - Three panels: playlists, the open playlist, and the library to drag files from.
 - Each item has a duration: images take the value set (10 s), videos their own length (29.12 s), and a PDF counts per page (10 pages x 10 s = 100 s).
 - The header shows item count, total size and loop length (3 items, 19.8 MB, 2m 19s). Changes save as you go, with undo and redo, preview, and Push to Screens.
+- Khang timed one full loop on the player at about 2 minutes 20 seconds (5:22:55 PM to about 5:25:15 PM), matching the 2m 19s loop length the playlist shows.
 
 ![The playlist builder with three items and their durations](screenshots/05-playlist-builder.webp)
 
