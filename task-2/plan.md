@@ -145,4 +145,4 @@ Release 2 (Android app wrapper plus the release 2 features): about 6 weeks, re-e
 
 ## 7. Trial account
 
-Shared with OptiSigns in the submission email.
+Sent to OptiSigns separately.

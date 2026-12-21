@@ -97,7 +97,7 @@ Release 2 (Android app wrapper plus the release 2 features): about 6 weeks, re-e
 **Where the time goes:** where the player meets the real world: time zones, offline play and real devices. Portal screens and API code are fast with AI, which is why the buffer is mostly for the player. Nothing is cut from release 1.
 
 ## 8. Trial account email
-Trial account: Khang has an OptiSigns trial account (created 19 Dec). The email is given to OptiSigns in the hand-in document only, not in this public repo.
+Trial account: Khang has an OptiSigns trial account (created 19 Dec). The email is sent to OptiSigns separately, not in this public repo.
 
-## Not in the test
-Plan tier was dropped because the test doesn't ask for it. The brief only says that upload size and storage limits depend on the plan.
+## Left out
+Plan tier was dropped because it isn't needed for this plan. The brief only says that upload size and storage limits depend on the plan.
